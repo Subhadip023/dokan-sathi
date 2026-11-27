@@ -88,7 +88,7 @@ class OrderController extends Controller
 
         $suppliers = Supplier::where('dokan_id', $dokanId)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokanId)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokanId)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'suppliers' => $suppliers,
@@ -213,7 +213,7 @@ class OrderController extends Controller
         $order->load(['items.product', 'supplier', 'customer']);
         $suppliers = Supplier::where('dokan_id', $dokan->id)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokan->id)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokan->id)->get(['id', 'name', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokan->id)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'order' => $order,

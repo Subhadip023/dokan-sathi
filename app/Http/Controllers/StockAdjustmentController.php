@@ -94,8 +94,9 @@ class StockAdjustmentController extends Controller
         }
 
         $products = Product::where('dokan_id', $dokanId)
+            ->with('family:id,name')
             ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'description', 'purchased_packets', 'packet_size', 'cost_rate', 'selling_rate']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'purchased_packets', 'packet_size', 'cost_rate', 'selling_rate']);
 
         return Inertia::render('stock-adjustment/index', [
             'adjustments' => $adjustments,

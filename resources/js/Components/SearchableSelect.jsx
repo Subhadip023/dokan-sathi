@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
-import { FaSearch, FaChevronDown, FaTimes, FaCheck, FaUser, FaStore, FaPhoneAlt } from 'react-icons/fa';
+import { FaSearch, FaChevronDown, FaTimes, FaCheck, FaUser, FaStore, FaPhoneAlt, FaLayerGroup } from 'react-icons/fa';
 
 const SearchableSelect = forwardRef(function SearchableSelect({
     options = [],
@@ -74,6 +74,17 @@ const SearchableSelect = forwardRef(function SearchableSelect({
         return hasEmpty ? options : [emptyOption, ...options];
     }, [options, emptyOption]);
 
+    // Number of sizes per product family. Families with 2+ sizes get a heading in the list
+    // (options should arrive with each family's sizes next to each other).
+    const familySizes = useMemo(() => {
+        const counts = {};
+        for (const opt of allOptions) {
+            if (opt.family?.id) counts[opt.family.id] = (counts[opt.family.id] || 0) + 1;
+        }
+        return counts;
+    }, [allOptions]);
+    const inMultiSizeFamily = (opt) => opt.family?.id && familySizes[opt.family.id] > 1;
+
     // Selected option object
     const selectedOption = useMemo(() => {
         if (value === '' || value === null || value === undefined) {
@@ -106,8 +117,10 @@ const SearchableSelect = forwardRef(function SearchableSelect({
             const emailMatch = opt.email?.toLowerCase().includes(term);
             const priceMatch = opt.selling_rate?.toString().includes(term);
             const labelMatch = opt.label?.toLowerCase().includes(term);
+            const familyMatch = opt.family?.name?.toLowerCase().includes(term);
+            const sizeMatch = opt.variant_label?.toLowerCase().includes(term);
 
-            return Boolean(nameMatch || descMatch || phoneMatch || shopMatch || emailMatch || priceMatch || labelMatch);
+            return Boolean(nameMatch || descMatch || phoneMatch || shopMatch || emailMatch || priceMatch || labelMatch || familyMatch || sizeMatch);
         });
     }, [allOptions, searchTerm, filterOption, emptyOption]);
 
@@ -258,9 +271,9 @@ const SearchableSelect = forwardRef(function SearchableSelect({
         if (opt.selling_rate !== undefined) {
             return (
                 <div className="flex items-center justify-between w-full">
-                    {opt.cover_image?.url && (
+                    {(opt.cover_image?.url || opt.family_images?.[0]?.url) && (
                         <img
-                            src={opt.cover_image.url}
+                            src={opt.cover_image?.url || opt.family_images[0].url}
                             alt=""
                             loading="lazy"
                             className="mr-2.5 h-9 w-9 shrink-0 rounded-md border border-gray-200 object-cover"
@@ -268,10 +281,15 @@ const SearchableSelect = forwardRef(function SearchableSelect({
                     )}
                     <div className="min-w-0 flex-1 pr-2">
                         <div className="flex items-center space-x-1.5">
+                            {inMultiSizeFamily(opt) && opt.variant_label && (
+                                <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                                    {opt.variant_label}
+                                </span>
+                            )}
                             <span className="font-semibold text-gray-900 text-xs">{opt.name}</span>
                             {isSelected && <FaCheck size={10} className="text-indigo-600 shrink-0" />}
                         </div>
-                        {opt.description && (
+                        {opt.description && !inMultiSizeFamily(opt) && (
                             <p className="text-[11px] text-gray-500 italic truncate mt-0.5">
                                 {opt.description}
                             </p>
@@ -449,20 +467,32 @@ const SearchableSelect = forwardRef(function SearchableSelect({
                             filteredOptions.map((opt, idx) => {
                                 const isSelected = isOptionSelected(opt);
                                 const isHighlighted = idx === highlightedIndex;
+                                const grouped = inMultiSizeFamily(opt);
+                                const showFamilyHeader = grouped && filteredOptions[idx - 1]?.family?.id !== opt.family.id;
+                                // One wrapper per option keeps listRef.children[i] === option i
+                                // (used for scrolling the keyboard highlight into view).
                                 return (
-                                    <div
-                                        key={opt.id ?? idx}
-                                        onClick={() => handleSelect(opt)}
-                                        onMouseEnter={() => setHighlightedIndex(idx)}
-                                        className={`p-2.5 cursor-pointer flex items-center justify-between transition-colors ${
-                                            isSelected
-                                                ? 'bg-indigo-50/80 text-indigo-900 font-bold border-l-2 border-indigo-600 pl-2'
-                                                : isHighlighted
-                                                ? 'bg-gray-100/80 text-gray-900'
-                                                : 'hover:bg-gray-50 text-gray-800'
-                                        }`}
-                                    >
-                                        {renderOption ? renderOption(opt, isSelected) : defaultRenderOption(opt, isSelected)}
+                                    <div key={opt.id ?? idx}>
+                                        {showFamilyHeader && (
+                                            <div className="flex items-center gap-1.5 bg-gray-50 px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                                                <FaLayerGroup size={9} className="text-indigo-400" />
+                                                <span className="truncate">{opt.family.name}</span>
+                                                <span className="font-medium normal-case text-gray-400">· {familySizes[opt.family.id]} sizes</span>
+                                            </div>
+                                        )}
+                                        <div
+                                            onClick={() => handleSelect(opt)}
+                                            onMouseEnter={() => setHighlightedIndex(idx)}
+                                            className={`p-2.5 cursor-pointer flex items-center justify-between transition-colors ${grouped ? 'pl-5' : ''} ${
+                                                isSelected
+                                                    ? `bg-indigo-50/80 text-indigo-900 font-bold border-l-2 border-indigo-600 ${grouped ? 'pl-[1.125rem]' : 'pl-2'}`
+                                                    : isHighlighted
+                                                    ? 'bg-gray-100/80 text-gray-900'
+                                                    : 'hover:bg-gray-50 text-gray-800'
+                                            }`}
+                                        >
+                                            {renderOption ? renderOption(opt, isSelected) : defaultRenderOption(opt, isSelected)}
+                                        </div>
                                     </div>
                                 );
                             })

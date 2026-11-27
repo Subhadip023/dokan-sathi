@@ -299,7 +299,7 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                     {selectedInvoice.items.map((item, idx) => (
                                         <tr key={idx} className="hover:bg-gray-50">
                                             <td className="py-2.5 px-3 font-mono text-gray-400">{idx + 1}</td>
-                                            <td className="py-2.5 px-3 font-bold text-gray-900">{item.product_name}</td>
+                                            <td className="py-2.5 px-3 font-bold text-gray-900"><InvoiceItemName item={item} /></td>
                                             <td className="py-2.5 px-3 text-center font-mono font-semibold">{item.qty} pkt</td>
                                             <td className="py-2.5 px-3 text-center font-mono text-gray-600">{item.qty * item.packet_size} pcs</td>
                                             <td className="py-2.5 px-3 text-right font-mono">₹{item.rate}</td>
@@ -734,7 +734,7 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                                                             {inv.items.map((item, itemIdx) => (
                                                                                 <div key={itemIdx} className="flex justify-between items-center py-1 border-b border-gray-100 last:border-0">
                                                                                     <span className="font-semibold text-gray-800">
-                                                                                        {item.product_name}
+                                                                                        <InvoiceItemName item={item} />
                                                                                     </span>
                                                                                     <div className="flex items-center space-x-4 font-mono">
                                                                                         <span className="text-gray-600">{item.qty} pkt ({item.qty * item.packet_size} pcs)</span>
@@ -805,5 +805,18 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                 </div>
             </div>
         </AuthenticatedLayout>
+    );
+}
+
+/** Product name on invoices: sizes of a family show as "Family [size]". */
+function InvoiceItemName({ item }) {
+    if (!item.family_name || !item.variant_label) return item.product_name;
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1.5" title={item.product_name}>
+            <span>{item.family_name}</span>
+            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                {item.variant_label}
+            </span>
+        </span>
     );
 }

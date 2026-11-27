@@ -33,7 +33,7 @@ class SaleController extends Controller
         $dokanId = $dokan?->id;
         $isDueOnly = $request->boolean('due_only') || $request->routeIs('sales.due');
 
-        $query = Sale::with(['product', 'customer'])
+        $query = Sale::with(['product.family:id,name', 'customer'])
             ->where('dokan_id', $dokanId);
 
         if ($isDueOnly) {
@@ -143,6 +143,9 @@ class SaleController extends Controller
                     'id' => $s->id,
                     'product_id' => $s->product_id,
                     'product_name' => $s->product ? $s->product->name : 'Deleted Product',
+                    // Set only for sizes of a product family; used to show "Family [size]".
+                    'family_name' => $s->product?->variant_label ? $s->product->family?->name : null,
+                    'variant_label' => $s->product?->family ? $s->product->variant_label : null,
                     'qty' => $s->qty,
                     'packet_size' => $s->packet_size,
                     'rate' => $s->rate,
@@ -246,7 +249,8 @@ class SaleController extends Controller
         $dokan = $request->user()->currentDokan();
         $dokanId = $dokan?->id;
 
-        $products = Product::where('dokan_id', $dokanId)->with('coverImage')->get(['id', 'name', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        $products = Product::where('dokan_id', $dokanId)->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        Product::attachFamilyFallbackImages($products);
         $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
         return Inertia::render('sale/create', [
@@ -539,7 +543,7 @@ class SaleController extends Controller
             abort(404, 'Sale records not found.');
         }
 
-        $sales = Sale::with(['product', 'customer'])
+        $sales = Sale::with(['product.family:id,name', 'customer'])
             ->where('dokan_id', $dokan->id)
             ->whereIn('id', $saleIds)
             ->get();

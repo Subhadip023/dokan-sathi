@@ -40,6 +40,8 @@ class UpdateProductRequest extends FormRequest
             'packet_size' => 'required|integer|min:1',
             'cost_rate' => 'required|numeric|min:0',
             'selling_rate' => 'required|numeric|min:0',
+            'family_name' => 'nullable|string|max:255',
+            'variant_label' => 'nullable|string|max:50',
             'images' => 'nullable|array|max:' . \App\Models\ProductImage::MAX_PER_PRODUCT,
             'images.*' => 'image|mimes:jpeg,jpg,png,webp|max:5120',
             'remove_image_ids' => 'nullable|array',

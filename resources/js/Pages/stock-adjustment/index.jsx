@@ -7,6 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import SearchableSelect from '@/Components/SearchableSelect';
+import { groupFamiliesTogether } from '@/lib/sortSizes';
 import debounce from 'lodash/debounce';
 import {
     FaRecycle,
@@ -52,13 +53,9 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
         return products.find(p => String(p.id) === String(data.product_id)) || null;
     }, [data.product_id, products]);
 
-    const productOptions = useMemo(() => {
-        return products.map(p => ({
-            value: p.id,
-            label: `${p.name} (Stock: ${p.purchased_packets} pkts)`,
-            product: p,
-        }));
-    }, [products]);
+    // SearchableSelect keys options by `id` and shows name, price and stock for products.
+    // Sizes of a product family are listed together under one heading.
+    const productOptions = useMemo(() => groupFamiliesTogether(products), [products]);
 
     const estimatedTotalCost = useMemo(() => {
         if (!selectedProduct) return 0;

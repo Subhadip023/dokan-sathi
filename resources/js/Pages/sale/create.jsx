@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import SearchableSelect from '@/Components/SearchableSelect';
+import sortSizes, { groupFamiliesTogether } from '@/lib/sortSizes';
 import { FaShoppingCart, FaArrowLeft, FaPlus, FaTrash, FaUser, FaCalendarAlt, FaRupeeSign, FaBoxes, FaReceipt, FaTag, FaKeyboard, FaTimes } from 'react-icons/fa';
 
 const DISCOUNT_TYPE_PERCENTAGE = 1;
@@ -403,6 +404,50 @@ export default function CreateSale({ products, customers }) {
         </>
     );
 
+    // Product pickers list each family's sizes together under one heading.
+    const productOptions = useMemo(() => groupFamiliesTogether(products), [products]);
+
+    // Sizes of each family (in size order), for the size buttons on item rows.
+    const familySizes = useMemo(() => {
+        const map = {};
+        for (const p of products) {
+            if (p.product_family_id) (map[p.product_family_id] ||= []).push(p);
+        }
+        for (const id in map) map[id] = sortSizes(map[id]);
+        return map;
+    }, [products]);
+
+    const renderSizeButtons = (idx, itemProduct) => {
+        const sizes = itemProduct?.product_family_id ? familySizes[itemProduct.product_family_id] : null;
+        if (!sizes || sizes.length < 2) return null;
+        return (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase text-gray-400">Size</span>
+                {sizes.map((size) => {
+                    const active = String(size.id) === String(itemProduct.id);
+                    const outOfStock = (parseInt(size.purchased_packets) || 0) <= 0;
+                    return (
+                        <button
+                            key={size.id}
+                            type="button"
+                            onClick={() => !active && updateItemRow(idx, 'product_id', size.id)}
+                            title={`${size.name} · ₹${size.selling_rate} · stock ${size.purchased_packets} pkts`}
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                                active
+                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    : outOfStock
+                                    ? 'bg-gray-50 text-gray-400 line-through ring-1 ring-gray-200 hover:bg-gray-100'
+                                    : 'bg-white text-gray-700 ring-1 ring-gray-300 hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-300'
+                            }`}
+                        >
+                            {size.variant_label || size.name}
+                        </button>
+                    );
+                })}
+            </div>
+        );
+    };
+
     const getRowValues = (item) => {
         const itemProduct = products.find(p => String(p.id) === String(item.product_id));
         const defaultRate = itemProduct ? itemProduct.selling_rate : 0;
@@ -580,7 +625,7 @@ export default function CreateSale({ products, customers }) {
                                         </div>
                                         <SearchableSelect
                                             ref={quickProductSelectRef}
-                                            options={products}
+                                            options={productOptions}
                                             value={quickSelectedProductId}
                                             onChange={(val) => {
                                                 if (val) {
@@ -641,11 +686,12 @@ export default function CreateSale({ products, customers }) {
                                                                 <td className="py-3 px-3 text-xs text-gray-400 font-mono">{idx + 1}</td>
                                                                 <td className="py-3 px-3">
                                                                     <SearchableSelect
-                                                                        options={products}
+                                                                        options={productOptions}
                                                                         value={item.product_id}
                                                                         onChange={(val) => updateItemRow(idx, 'product_id', val)}
                                                                         placeholder="Search product name, description..."
                                                                     />
+                                                                    {renderSizeButtons(idx, itemProduct)}
                                                                     {itemProduct && (
                                                                         <div className="mt-2 p-2.5 bg-gray-50 rounded-lg border border-gray-200 space-y-1">
                                                                             <div className="font-bold text-gray-900 text-xs">{itemProduct.name}</div>
@@ -746,11 +792,12 @@ export default function CreateSale({ products, customers }) {
                                                         </div>
 
                                                         <SearchableSelect
-                                                            options={products}
+                                                            options={productOptions}
                                                             value={item.product_id}
                                                             onChange={(val) => updateItemRow(idx, 'product_id', val)}
                                                             placeholder="Search product..."
                                                         />
+                                                        {renderSizeButtons(idx, itemProduct)}
 
                                                         {itemProduct && (
                                                             <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">

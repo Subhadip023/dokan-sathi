@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import SearchableSelect from '@/Components/SearchableSelect';
+import { groupFamiliesTogether } from '@/lib/sortSizes';
 import {
     FaClipboardList,
     FaArrowLeft,
@@ -238,10 +239,14 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
     }, [customers]);
 
     // Product options for Quick Add & item rows with description & stock
+    // Sizes of a product family are listed together under one heading.
     const productOptions = useMemo(() => {
-        return products.map(p => ({
+        return groupFamiliesTogether(products).map(p => ({
             id: p.id,
             name: p.name,
+            product_family_id: p.product_family_id,
+            variant_label: p.variant_label,
+            family: p.family,
             description: p.description || '',
             subtitle: `${p.description ? `${p.description} • ` : ''}Stock: ${p.purchased_packets} pkt • CP: ₹${p.cost_rate} • SP: ₹${p.selling_rate}`,
             purchased_packets: p.purchased_packets,

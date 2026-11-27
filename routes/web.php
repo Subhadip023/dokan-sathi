@@ -41,6 +41,8 @@ Route::middleware('auth')->group(function () {
 
     Route::patch('/products/sync-quantity', [ProductController::class, 'syncQuantity'])->name('products.syncQuantity');
     Route::get('/price-list', [ProductController::class, 'priceList'])->name('products.price-list');
+    Route::post('/products/bulk', [ProductController::class, 'bulkStore'])->name('products.bulk-store');
+    Route::post('/products/group', [ProductController::class, 'group'])->name('products.group');
     Route::resource('products', ProductController::class);
     Route::resource('coustomers', CoustomerController::class);
     Route::resource('coustomer-groups', CoustomerGroupController::class)->only(['store', 'update', 'destroy']);

@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FaChevronLeft, FaChevronRight, FaTimes } from 'react-icons/fa';
 
+/** A product's own photos, or (for a size without photos) its family's photos. */
+export const productImages = (product) =>
+    product?.images?.length ? product.images : product?.family_images || [];
+
 /** Small square thumbnail of a product's cover image, or its first letter when it has none. */
 export function ProductThumb({ product, size = 'h-12 w-12', onClick, className = '' }) {
-    const cover = product?.images?.[0]?.url || product?.cover_image?.url;
-    const count = product?.images?.length || 0;
+    const images = productImages(product);
+    const cover = images[0]?.url || product?.cover_image?.url;
+    const count = images.length;
 
     const inner = cover ? (
         <img src={cover} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
@@ -31,7 +36,7 @@ export function ProductThumb({ product, size = 'h-12 w-12', onClick, className =
 
 /** Full-screen photo viewer for one product. Arrow keys / buttons to switch, Esc to close. */
 export default function ProductGallery({ product, onClose }) {
-    const images = product?.images || [];
+    const images = productImages(product);
     const [index, setIndex] = useState(0);
 
     useEffect(() => setIndex(0), [product?.id]);

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\BulkStoreProductRequest;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Product;
 use App\Models\Dokan;
+use App\Models\ProductFamily;
 use App\Models\ProductImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +40,7 @@ class ProductController extends Controller
         $totalSellingValuation = $allProducts->sum(fn ($p) => $p->purchased_packets * $p->selling_rate);
 
         $products = Product::query()
-            ->with('images')
+            ->with(['images', 'family' => fn ($q) => $q->withCount('products')])
             ->where('dokan_id', $dokan?->id)
             ->when($request->input('search'), function ($query, $search) {
                 $query->where(function ($q) use ($search) {
@@ -53,6 +55,8 @@ class ProductController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        Product::attachFamilyFallbackImages($products->getCollection());
+
         if ($isEmployee) {
             $products->getCollection()->transform(function ($product) {
                 unset($product->cost_rate);
@@ -64,6 +68,7 @@ class ProductController extends Controller
         return Inertia::render('product/index', [
             'products' => $products,
             'packetSizes' => $packetSizes,
+            'families' => ProductFamily::where('dokan_id', $dokan?->id)->orderBy('name')->get(['id', 'name']),
             'summary' => [
                 'totalCount' => $allProducts->count(),
                 'totalPackets' => $totalPackets,
@@ -89,11 +94,107 @@ class ProductController extends Controller
     public function store(StoreProductRequest $request)
     {
         DB::transaction(function () use ($request) {
-            $product = Product::create($request->safe()->except('images'));
+            $dokanId = (int) $request->validated('dokan_id');
+            $familyId = ProductFamily::resolveId($dokanId, $request->validated('family_name'));
+
+            $product = Product::create([
+                ...$request->safe()->except(['images', 'family_name', 'source_product_id', 'source_variant_label']),
+                'variant_label' => $this->cleanLabel($request->validated('variant_label')),
+                'product_family_id' => $familyId,
+            ]);
+
+            // "Add another size" from a product that wasn't in a family yet: put it in this family too.
+            if ($familyId && $sourceId = $request->validated('source_product_id')) {
+                $source = Product::where('dokan_id', $dokanId)->find($sourceId);
+                if ($source && in_array($source->product_family_id, [null, $familyId], false)) {
+                    $source->update([
+                        'product_family_id' => $familyId,
+                        'variant_label' => $source->variant_label
+                            ?: $this->cleanLabel($request->validated('source_variant_label')),
+                    ]);
+                }
+            }
+
             $this->storeImages($product, $request->file('images', []));
+            ProductFamily::pruneEmpty($dokanId);
         });
 
         return redirect()->route('products.index');
+    }
+
+    /**
+     * Create several sizes of one product family at once (e.g. an envelope in 1-6 inch).
+     */
+    public function bulkStore(BulkStoreProductRequest $request)
+    {
+        $validated = $request->validated();
+
+        $count = DB::transaction(function () use ($request, $validated) {
+            $dokanId = (int) $validated['dokan_id'];
+            $family = ProductFamily::findOrFail(ProductFamily::resolveId($dokanId, $validated['family_name']));
+
+            $first = null;
+            foreach ($validated['sizes'] as $size) {
+                $label = trim($size['variant_label']);
+                $product = Product::create([
+                    'dokan_id' => $dokanId,
+                    'product_family_id' => $family->id,
+                    // Full name keeps invoices and sales history unambiguous.
+                    'name' => $family->name . ' ' . $label,
+                    'variant_label' => $label,
+                    'description' => $validated['description'] ?? null,
+                    'reorder_level' => $validated['reorder_level'],
+                    'packet_size' => $size['packet_size'],
+                    'cost_rate' => $size['cost_rate'],
+                    'selling_rate' => $size['selling_rate'],
+                    'purchased_packets' => $size['purchased_packets'],
+                ]);
+                $first ??= $product;
+            }
+
+            $this->storeImages($first, $request->file('images', []));
+
+            return count($validated['sizes']);
+        });
+
+        return redirect()->route('products.index')->with('success', "{$count} sizes added.");
+    }
+
+    /**
+     * Put existing products into one family (e.g. "Envelope 1 inch" ... "Envelope 6 inch").
+     * Only the family and size label change; names, stock, prices and sales history stay as they are.
+     */
+    public function group(Request $request)
+    {
+        $validated = $request->validate([
+            'family_name' => 'required|string|max:200',
+            'items' => 'required|array|min:1|max:100',
+            'items.*.id' => 'required|integer|distinct',
+            'items.*.variant_label' => 'nullable|string|max:50',
+        ], [
+            'items.required' => 'Select at least one product.',
+        ]);
+
+        $dokanId = (int) $request->user()->currentDokan()?->id;
+        $ids = collect($validated['items'])->pluck('id')->map(fn ($id) => (int) $id);
+
+        $products = Product::where('dokan_id', $dokanId)->whereIn('id', $ids)->get()->keyBy('id');
+        abort_unless($products->count() === $ids->count(), 403);
+
+        DB::transaction(function () use ($validated, $dokanId, $products) {
+            $familyId = ProductFamily::resolveId($dokanId, $validated['family_name']);
+
+            foreach ($validated['items'] as $item) {
+                $products[(int) $item['id']]->update([
+                    'product_family_id' => $familyId,
+                    'variant_label' => $this->cleanLabel($item['variant_label'] ?? null),
+                ]);
+            }
+
+            ProductFamily::pruneEmpty($dokanId);
+        });
+
+        return redirect()->back()->with('success', count($validated['items']) . ' products grouped.');
     }
 
     /**
@@ -130,7 +231,11 @@ class ProductController extends Controller
         }
 
         DB::transaction(function () use ($request, $product, $removeIds, $newFiles) {
-            $product->update($request->safe()->except(['images', 'remove_image_ids', 'cover_image_id']));
+            $product->update([
+                ...$request->safe()->except(['images', 'remove_image_ids', 'cover_image_id', 'family_name']),
+                'variant_label' => $this->cleanLabel($request->validated('variant_label')),
+                'product_family_id' => ProductFamily::resolveId((int) $product->dokan_id, $request->validated('family_name')),
+            ]);
 
             // Scoped to this product, so ids belonging to other products are ignored.
             $product->images()->whereIn('id', $removeIds)->get()->each->delete();
@@ -140,6 +245,8 @@ class ProductController extends Controller
             if ($coverId = $request->input('cover_image_id')) {
                 $this->setCover($product, (int) $coverId);
             }
+
+            ProductFamily::pruneEmpty((int) $product->dokan_id);
         });
     }
 
@@ -167,6 +274,14 @@ class ProductController extends Controller
         $this->authorizeDokan($request, $product);
 
         $product->delete();
+        ProductFamily::pruneEmpty((int) $product->dokan_id);
+    }
+
+    private function cleanLabel(?string $label): ?string
+    {
+        $label = trim((string) $label);
+
+        return $label === '' ? null : $label;
     }
 
     private function authorizeDokan(Request $request, Product $product): void
@@ -226,9 +341,11 @@ class ProductController extends Controller
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             })
-            ->with('images')
+            ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+
+        Product::attachFamilyFallbackImages($products);
 
         return Inertia::render('product/price-list', [
             'products' => $products,
@@ -250,9 +367,11 @@ class ProductController extends Controller
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             })
-            ->with('images')
+            ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+
+        Product::attachFamilyFallbackImages($products);
 
         return Inertia::render('product/price-list', [
             'products' => $products,

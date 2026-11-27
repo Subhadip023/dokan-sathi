@@ -7,14 +7,28 @@ import { useState, useCallback } from 'react';
 import Input from '@/Components/Input';
 import { useForm, usePage } from '@inertiajs/react';
 import SecondaryButton from '@/Components/SecondaryButton';
-import { FaRegEdit, FaRecycle, FaExclamationTriangle, FaStore, FaCalendarAlt, FaArrowDown, FaArrowUp } from "react-icons/fa";
+import { FaRegEdit, FaLayerGroup, FaRecycle, FaExclamationTriangle, FaStore, FaCalendarAlt, FaArrowDown, FaArrowUp } from "react-icons/fa";
 import { MdDeleteOutline } from "react-icons/md";
 import QuantityTicker from '@/Components/QuantityTicker';
 import Pagination from '@/Components/Pagination';
 import debounce from 'lodash/debounce';
 import ProductImagesInput from '@/Components/ProductImagesInput';
+import BulkSizesModal from '@/Components/BulkSizesModal';
+import GroupProductsModal from '@/Components/GroupProductsModal';
 import ProductGallery, { ProductThumb } from '@/Components/ProductGallery';
-export default function Dashboard({ products, packetSizes = [], summary, filters }) {
+const EMPTY_FORM_EXTRAS = {
+    family_name: '',
+    variant_label: '',
+    source_product_id: null,
+    source_variant_label: '',
+    images: [],
+    remove_image_ids: [],
+    cover_image_id: null,
+};
+
+const composeName = (family, label) => [family.trim(), label.trim()].filter(Boolean).join(' ');
+
+export default function Dashboard({ products, packetSizes = [], families = [], summary, filters }) {
     const current_dokan = usePage().props.auth.current_dokan;
     const user = usePage().props.auth.user;
     const isOwner = (user?.role ?? 1) === 1;
@@ -25,6 +39,35 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
     const [isEdit, setIdEdit] = useState(false);
     const [existingImages, setExistingImages] = useState([]);
     const [galleryProduct, setGalleryProduct] = useState(null);
+    // "Add another size" mode: the product the new size was copied from.
+    const [sourceProduct, setSourceProduct] = useState(null);
+    // While false, the name is auto-filled from family + size.
+    const [nameTouched, setNameTouched] = useState(false);
+    const [showBulkModal, setShowBulkModal] = useState(false);
+
+    // Products ticked for "Group as sizes", keyed by id. Kept while searching, so products
+    // from different searches can be grouped together.
+    const [selected, setSelected] = useState({});
+    const [showGroupModal, setShowGroupModal] = useState(false);
+    const selectedList = Object.values(selected);
+    const isSelected = (product) => !!selected[product.id];
+    const toggleSelected = (product) =>
+        setSelected((sel) => {
+            const next = { ...sel };
+            if (next[product.id]) delete next[product.id];
+            else next[product.id] = product;
+            return next;
+        });
+    const allOnPageSelected = products.data.length > 0 && products.data.every(isSelected);
+    const toggleAllOnPage = () =>
+        setSelected((sel) => {
+            const next = { ...sel };
+            products.data.forEach((p) => {
+                if (allOnPageSelected) delete next[p.id];
+                else next[p.id] = p;
+            });
+            return next;
+        });
     const { data, setData, post, errors, processing, transform, delete: deleteProduct } = useForm({
         dokan_id: current_dokan?.id,
         name: '',
@@ -34,9 +77,7 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
         cost_rate: '',
         selling_rate: '',
         reorder_level: 5,
-        images: [],
-        remove_image_ids: [],
-        cover_image_id: null,
+        ...EMPTY_FORM_EXTRAS,
     });
     const imageError = Object.entries(errors).find(([key]) => key === 'images' || key.startsWith('images.'))?.[1];
 
@@ -77,11 +118,41 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             cost_rate: '',
             selling_rate: '',
             reorder_level: 5,
-            images: [],
-            remove_image_ids: [],
-            cover_image_id: null,
+            ...EMPTY_FORM_EXTRAS,
         });
         setExistingImages([]);
+        setSourceProduct(null);
+        setNameTouched(false);
+    };
+
+    const setFamilyField = (field, value) => {
+        setData((d) => {
+            const next = { ...d, [field]: value };
+            if (!nameTouched) next.name = composeName(next.family_name, next.variant_label);
+            return next;
+        });
+    };
+
+    const addSizeOf = (product) => {
+        resetForm();
+        setIdEdit(false);
+        const familyName = product.family?.name || product.name;
+        setData({
+            dokan_id: current_dokan?.id,
+            name: familyName,
+            description: product.description || '',
+            purchased_packets: 0,
+            packet_size: product.packet_size ?? 1,
+            cost_rate: product.cost_rate ?? '',
+            selling_rate: product.selling_rate ?? '',
+            reorder_level: product.reorder_level ?? 5,
+            ...EMPTY_FORM_EXTRAS,
+            family_name: familyName,
+            source_product_id: product.id,
+        });
+        setSourceProduct(product);
+        setNameTouched(false);
+        setShowModal(true);
     };
 
     const saveForm = (e) => {
@@ -121,11 +192,13 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             cost_rate: product.cost_rate ?? '',
             selling_rate: product.selling_rate ?? '',
             reorder_level: product.reorder_level ?? 5,
-            images: [],
-            remove_image_ids: [],
-            cover_image_id: null,
+            ...EMPTY_FORM_EXTRAS,
+            family_name: product.family?.name || '',
+            variant_label: product.variant_label || '',
         });
         setExistingImages(product.images || []);
+        setSourceProduct(null);
+        setNameTouched(true);
         setShowModal(true);
     };
 
@@ -194,19 +267,105 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
         >
             <Head title="Products" />
             <ProductGallery product={galleryProduct} onClose={() => setGalleryProduct(null)} />
+            <GroupProductsModal
+                show={showGroupModal}
+                products={selectedList}
+                families={families}
+                onClose={() => setShowGroupModal(false)}
+                onDone={() => { setShowGroupModal(false); setSelected({}); }}
+            />
+            {selectedList.length > 0 && (
+                <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+                    <div className="flex w-full max-w-lg items-center justify-between gap-3 rounded-xl bg-gray-900 px-4 py-3 text-white shadow-2xl">
+                        <span className="text-sm font-semibold">{selectedList.length} selected</span>
+                        <div className="flex items-center gap-2">
+                            <button type="button" onClick={() => setSelected({})} className="rounded-md px-3 py-1.5 text-sm text-gray-300 hover:bg-white/10">
+                                Clear
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowGroupModal(true)}
+                                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-500 px-3 py-1.5 text-sm font-semibold hover:bg-indigo-400"
+                            >
+                                <FaLayerGroup size={13} /> Group as sizes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {isOwner && (
+                <BulkSizesModal
+                    show={showBulkModal}
+                    onClose={() => setShowBulkModal(false)}
+                    dokanId={current_dokan?.id}
+                    families={families}
+                />
+            )}
             <Modal show={showModal} onClose={() => setShowModal(false)}>
                 <div className="p-6 text-gray-900">
                     <h2 className="text-lg font-medium text-gray-900">
-                        {isEdit ? `Edit Product` : `Add Product`}
+                        {isEdit ? 'Edit Product' : sourceProduct ? `Add another size of “${data.family_name}”` : 'Add Product'}
                     </h2>
                     <form className="mt-4 flex flex-wrap justify-between items-center gap-y-4" onSubmit={saveForm}>
+                        <div className="w-full rounded-lg border border-indigo-100 bg-indigo-50/50 p-3">
+                            <div className="flex flex-col gap-3 md:flex-row">
+                                <div className="w-full md:w-2/3">
+                                    <label htmlFor="family_name" className="block text-sm font-medium text-gray-700">
+                                        Product family <span className="font-normal text-gray-400">(optional)</span>
+                                    </label>
+                                    <input
+                                        id="family_name"
+                                        list="product-families"
+                                        className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        placeholder="e.g. Maggi Masala Noodles"
+                                        value={data.family_name}
+                                        onChange={(e) => setFamilyField('family_name', e.target.value)}
+                                        readOnly={!!sourceProduct}
+                                    />
+                                    <datalist id="product-families">
+                                        {families.map((f) => <option key={f.id} value={f.name} />)}
+                                    </datalist>
+                                    {errors.family_name && <p className="mt-1 text-sm text-red-600">{errors.family_name}</p>}
+                                </div>
+                                <div className="w-full md:w-1/3">
+                                    <label htmlFor="variant_label" className="block text-sm font-medium text-gray-700">Size / variant</label>
+                                    <input
+                                        id="variant_label"
+                                        className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        placeholder="e.g. 70g, 1L, Large"
+                                        value={data.variant_label}
+                                        onChange={(e) => setFamilyField('variant_label', e.target.value)}
+                                        autoFocus={!!sourceProduct}
+                                    />
+                                    {errors.variant_label && <p className="mt-1 text-sm text-red-600">{errors.variant_label}</p>}
+                                </div>
+                            </div>
+                            {sourceProduct && !sourceProduct.variant_label && (
+                                <div className="mt-3">
+                                    <label htmlFor="source_variant_label" className="block text-sm font-medium text-gray-700">
+                                        Size of the existing “{sourceProduct.name}”
+                                    </label>
+                                    <input
+                                        id="source_variant_label"
+                                        className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 md:w-1/3"
+                                        placeholder="e.g. 70g"
+                                        value={data.source_variant_label}
+                                        onChange={(e) => setData('source_variant_label', e.target.value)}
+                                    />
+                                </div>
+                            )}
+                            <p className="mt-2 text-xs text-gray-500">
+                                Sizes in the same family are grouped together on the price list. Each size keeps its own stock and prices.
+                            </p>
+                        </div>
+
                         <Input
                             label="Name"
                             name="name"
                             id="name"
                             type="text"
                             value={data.name}
-                            onChange={(e) => setData('name', e.target.value)}
+                            onChange={(e) => { setNameTouched(true); setData('name', e.target.value); }}
                             error={errors.name}
                             addClass={'w-full'}
                         />
@@ -354,6 +513,16 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                 >
                                                     <FaRecycle className="mr-1.5" size={14} /> Damaged & Shop Use
                                                 </Link>
+                                                {isOwner && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowBulkModal(true)}
+                                                        className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-sm font-semibold transition-all shrink-0 shadow-2xs"
+                                                        title="Add one product in several sizes at once"
+                                                    >
+                                                        <FaLayerGroup className="mr-1.5" size={14} /> Add Sizes
+                                                    </button>
+                                                )}
                                                 <PrimaryButton onClick={() => { resetForm(); setShowModal(true); setIdEdit(false); }} className='w-full sm:w-auto flex items-center justify-center shrink-0'>
                                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 mr-1">
                                                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -373,8 +542,17 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                         <div className="flex justify-between items-start mb-3 gap-3">
                                                             <ProductThumb product={product} size="h-14 w-14" onClick={() => setGalleryProduct(product)} />
                                                             <div className="min-w-0 flex-1">
-                                                                <span className="text-xs font-semibold text-gray-500 block mb-1">#{index + 1}</span>
+                                                                <label className="mb-1 flex items-center gap-2 text-xs font-semibold text-gray-500">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                        checked={isSelected(product)}
+                                                                        onChange={() => toggleSelected(product)}
+                                                                    />
+                                                                    #{index + 1}
+                                                                </label>
                                                                 <span className="font-bold text-gray-900 text-lg block">{product.name}</span>
+                                                                <FamilyInfo product={product} />
                                                                 {product.description && (
                                                                     <span className="text-xs text-gray-500 italic block mt-0.5">{product.description}</span>
                                                                 )}
@@ -406,6 +584,9 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                             >
                                                                 <FaRecycle size={20} />
                                                             </button>
+                                                            <button onClick={() => addSizeOf(product)} className='text-indigo-600 hover:text-indigo-800 transition-colors' title="Add another size">
+                                                                <FaLayerGroup size={19} />
+                                                            </button>
                                                             <button onClick={() => editProduct(product)} className='text-blue-600 hover:text-blue-800 transition-colors'>
                                                                 <FaRegEdit size={20} />
                                                             </button>
@@ -422,7 +603,18 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                 <table className="table-auto w-full text-left whitespace-nowrap min-w-max border rounded-lg overflow-hidden">
                                                     <thead>
                                                         <tr>
-                                                            <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">#</th>
+                                                            <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">
+                                                                <label className="flex items-center gap-2">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                        checked={allOnPageSelected}
+                                                                        onChange={toggleAllOnPage}
+                                                                        title="Select all on this page"
+                                                                    />
+                                                                    #
+                                                                </label>
+                                                            </th>
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Name & Description</th>
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Purchased Packets</th>
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Packet Size</th>
@@ -435,12 +627,23 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                     <tbody>
                                                         {products.data.map((product, index) => (
                                                             <tr key={product.id} className={`border-b bg-white hover:bg-gray-50 ${product.purchased_packets <= product.reorder_level ? 'bg-red-50 text-red-600' : ''}`}>
-                                                                <td className="px-4 py-3">{index + 1}</td>
+                                                                <td className="px-4 py-3">
+                                                                    <label className="flex items-center gap-2">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                                            checked={isSelected(product)}
+                                                                            onChange={() => toggleSelected(product)}
+                                                                        />
+                                                                        {index + 1}
+                                                                    </label>
+                                                                </td>
                                                                 <td className="px-4 py-3">
                                                                     <div className="flex items-center gap-3">
                                                                         <ProductThumb product={product} size="h-11 w-11" onClick={() => setGalleryProduct(product)} />
                                                                         <div className="min-w-0">
                                                                             <span className="font-semibold text-gray-900 block">{product.name}</span>
+                                                                            <FamilyInfo product={product} />
                                                                             {product.description && (
                                                                                 <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs truncate" title={product.description}>
                                                                                     {product.description}
@@ -463,6 +666,10 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                                         className='mr-1 text-rose-600 hover:text-rose-800 hover:scale-110 transition-all duration-200 ease-in-out'
                                                                     >
                                                                         <FaRecycle size={18} />
+                                                                    </button>
+
+                                                                    <button onClick={() => addSizeOf(product)} title="Add another size" className='mr-1 text-indigo-600 hover:text-indigo-800 hover:scale-110 transition-all duration-200 ease-in-out'>
+                                                                        <FaLayerGroup size={17} />
                                                                     </button>
 
                                                                     <button onClick={() => editProduct(product)} className='mr-2 text-blue-600 hover:scale-110 transition-all duration-200 ease-in-out'>
@@ -640,4 +847,23 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                 </div>
             </Modal>
         </AuthenticatedLayout>);
+}
+
+function FamilyInfo({ product }) {
+    if (!product.variant_label && !product.family) return null;
+    const otherSizes = (product.family?.products_count ?? 1) - 1;
+    return (
+        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            {product.variant_label && (
+                <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                    {product.variant_label}
+                </span>
+            )}
+            {product.family && otherSizes > 0 && (
+                <span className="text-gray-500">
+                    {product.family.name} · +{otherSizes} other size{otherSizes > 1 ? 's' : ''}
+                </span>
+            )}
+        </span>
+    );
 }

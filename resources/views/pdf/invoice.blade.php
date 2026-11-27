@@ -369,7 +369,12 @@
           <tr>
             <td class="text-center" style="color: #64748b; font-weight: bold;">{{ sprintf('%02d', $index + 1) }}</td>
             <td>
-              <div class="product-title">{{ $sale->product ? $sale->product->name : 'Item' }}</div>
+              @if($sale->product?->family && $sale->product->variant_label)
+                <div class="product-title">{{ $sale->product->family->name }}</div>
+                <div class="product-sub" style="font-weight: bold; color: #4338ca;">Size: {{ $sale->product->variant_label }}</div>
+              @else
+                <div class="product-title">{{ $sale->product ? $sale->product->name : 'Item' }}</div>
+              @endif
               @if($sale->product && $sale->product->description)
                 <div class="product-sub">{{ $sale->product->description }}</div>
               @endif
