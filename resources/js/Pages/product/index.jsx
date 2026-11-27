@@ -1,5 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { toast } from 'react-hot-toast';
 import PrimaryButton from '@/Components/PrimaryButton';
 import Modal from '@/Components/Modal';
@@ -7,7 +7,7 @@ import { useState, useCallback } from 'react';
 import Input from '@/Components/Input';
 import { useForm, usePage } from '@inertiajs/react';
 import SecondaryButton from '@/Components/SecondaryButton';
-import { FaRegEdit } from "react-icons/fa";
+import { FaRegEdit, FaRecycle, FaExclamationTriangle, FaStore, FaCalendarAlt, FaArrowDown, FaArrowUp } from "react-icons/fa";
 import { MdDeleteOutline } from "react-icons/md";
 import QuantityTicker from '@/Components/QuantityTicker';
 import Pagination from '@/Components/Pagination';
@@ -122,6 +122,51 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             }
         })
 
+    };
+
+    const [showAdjustModal, setShowAdjustModal] = useState(false);
+    const [targetProduct, setTargetProduct] = useState(null);
+    const {
+        data: adjustData,
+        setData: setAdjustData,
+        post: postAdjust,
+        processing: adjustProcessing,
+        errors: adjustErrors,
+        reset: resetAdjust,
+    } = useForm({
+        product_id: '',
+        type: 'damage',
+        quantity: 1,
+        adjustment_date: new Date().toISOString().split('T')[0],
+        note: '',
+        create_overhead_expense: true,
+    });
+
+    const openAdjustModal = (product) => {
+        setTargetProduct(product);
+        setAdjustData({
+            product_id: product.id,
+            type: 'damage',
+            quantity: 1,
+            adjustment_date: new Date().toISOString().split('T')[0],
+            note: '',
+            create_overhead_expense: true,
+        });
+        setShowAdjustModal(true);
+    };
+
+    const handleAdjustSubmit = (e) => {
+        e.preventDefault();
+        postAdjust(route('stock-adjustments.store'), {
+            onSuccess: () => {
+                toast.success('Stock note logged and inventory updated');
+                setShowAdjustModal(false);
+                resetAdjust();
+            },
+            onError: () => {
+                toast.error('Failed to log stock note');
+            }
+        });
     };
     return (
         <AuthenticatedLayout
@@ -270,12 +315,20 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                     </button>
                                                 )}
                                             </div>
-                                            <PrimaryButton onClick={() => { resetForm(); setShowModal(true); setIdEdit(false); }} className='w-full md:w-auto flex items-center justify-center shrink-0'>
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 mr-1">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                                                </svg>
-                                                Add Product
-                                            </PrimaryButton>
+                                            <div className="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
+                                                <Link
+                                                    href={route('stock-adjustments.index')}
+                                                    className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-sm font-semibold transition-all shrink-0 shadow-2xs"
+                                                >
+                                                    <FaRecycle className="mr-1.5" size={14} /> Damaged & Shop Use
+                                                </Link>
+                                                <PrimaryButton onClick={() => { resetForm(); setShowModal(true); setIdEdit(false); }} className='w-full sm:w-auto flex items-center justify-center shrink-0'>
+                                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 mr-1">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                                                    </svg>
+                                                    Add Product
+                                                </PrimaryButton>
+                                            </div>
                                         </div>
                                     </div>
                                     <section className="text-gray-600 body-font">
@@ -313,6 +366,13 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                         </div>
 
                                                         <div className="flex justify-end gap-x-4 pt-3 border-t border-gray-100">
+                                                            <button
+                                                                onClick={() => openAdjustModal(product)}
+                                                                className='text-rose-600 hover:text-rose-800 transition-colors'
+                                                                title="Log Damaged / Shop Use / Reused Note"
+                                                            >
+                                                                <FaRecycle size={20} />
+                                                            </button>
                                                             <button onClick={() => editProduct(product)} className='text-blue-600 hover:text-blue-800 transition-colors'>
                                                                 <FaRegEdit size={20} />
                                                             </button>
@@ -359,6 +419,14 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                                 <td className="px-4 py-3 font-bold text-emerald-700">₹{product.selling_rate}</td>
                                                                 <td className="px-4 py-3">{product.reorder_level}</td>
                                                                 <td className="px-4 py-3 flex items-center justify-center gap-x-2">
+                                                                    <button
+                                                                        onClick={() => openAdjustModal(product)}
+                                                                        title="Log Damaged / Shop Use / Reused Note"
+                                                                        className='mr-1 text-rose-600 hover:text-rose-800 hover:scale-110 transition-all duration-200 ease-in-out'
+                                                                    >
+                                                                        <FaRecycle size={18} />
+                                                                    </button>
+
                                                                     <button onClick={() => editProduct(product)} className='mr-2 text-blue-600 hover:scale-110 transition-all duration-200 ease-in-out'>
                                                                         <FaRegEdit size={18} />
                                                                     </button>
@@ -402,5 +470,136 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                     </div>
                 </div>
             </div>
+
+            {/* Quick Damaged / Shop Use Modal */}
+            <Modal show={showAdjustModal} onClose={() => setShowAdjustModal(false)} maxWidth="lg">
+                <div className="p-6">
+                    <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                        <div className="flex items-center gap-2">
+                            <div className="p-2 bg-rose-50 text-rose-600 rounded-lg">
+                                <FaRecycle size={18} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-bold text-gray-900">
+                                    Record Damaged / Shop Use Note
+                                </h3>
+                                {targetProduct && (
+                                    <p className="text-xs text-gray-500">
+                                        Product: <strong className="text-gray-800">{targetProduct.name}</strong> (In Stock: {targetProduct.purchased_packets} pkts)
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                        <button onClick={() => setShowAdjustModal(false)} className="text-gray-400 hover:text-gray-600 text-lg font-bold">
+                            &times;
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleAdjustSubmit} className="mt-4 space-y-4">
+                        <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                                Note / Reason Category
+                            </label>
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                {[
+                                    { key: 'damage', label: 'Damaged / Broken', color: 'border-red-400 bg-red-50 text-red-700' },
+                                    { key: 'expired', label: 'Expired Goods', color: 'border-amber-400 bg-amber-50 text-amber-700' },
+                                    { key: 'shop_use', label: 'Used in Shop (Reused)', color: 'border-blue-400 bg-blue-50 text-blue-700' },
+                                    { key: 'return_restock', label: 'Return & Restocked', color: 'border-emerald-400 bg-emerald-50 text-emerald-700' },
+                                ].map((cat) => (
+                                    <button
+                                        key={cat.key}
+                                        type="button"
+                                        onClick={() => setAdjustData('type', cat.key)}
+                                        className={`p-2.5 rounded-lg border text-left font-medium transition-all ${
+                                            adjustData.type === cat.key
+                                                ? `${cat.color} border-2 font-bold shadow-2xs`
+                                                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        {cat.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                                    Quantity (Packets)
+                                </label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={adjustData.quantity}
+                                    onChange={(e) => setAdjustData('quantity', e.target.value)}
+                                    className="w-full text-sm py-2 px-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                                    required
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                                    Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={adjustData.adjustment_date}
+                                    onChange={(e) => setAdjustData('adjustment_date', e.target.value)}
+                                    className="w-full text-sm py-2 px-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                                    required
+                                />
+                            </div>
+                        </div>
+
+                        {adjustData.type === 'shop_use' && (
+                            <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5 flex items-start gap-2.5 text-xs text-blue-900">
+                                <input
+                                    type="checkbox"
+                                    id="quick_overhead_exp"
+                                    checked={adjustData.create_overhead_expense}
+                                    onChange={(e) => setAdjustData('create_overhead_expense', e.target.checked)}
+                                    className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                />
+                                <label htmlFor="quick_overhead_exp" className="cursor-pointer">
+                                    <strong className="block">Add as Dokan Overhead Expense</strong>
+                                    Dokan Sathi will log cost into Overhead Costs automatically.
+                                </label>
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
+                                Note / Reason Details
+                            </label>
+                            <input
+                                type="text"
+                                placeholder="e.g. Broken packaging, used in cleaning counter..."
+                                value={adjustData.note}
+                                onChange={(e) => setAdjustData('note', e.target.value)}
+                                className="w-full text-sm py-2 px-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
+                            />
+                        </div>
+
+                        {targetProduct && isOwner && (
+                            <div className="p-2.5 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between text-xs">
+                                <span className="text-gray-500">Inventory value impact:</span>
+                                <span className="font-bold font-mono text-gray-900 text-sm">
+                                    ₹{Math.round((parseFloat(adjustData.quantity) || 0) * (parseFloat(targetProduct.cost_rate) || 0) * 100) / 100}
+                                </span>
+                            </div>
+                        )}
+
+                        <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
+                            <SecondaryButton onClick={() => setShowAdjustModal(false)}>
+                                Cancel
+                            </SecondaryButton>
+                            <PrimaryButton type="submit" disabled={adjustProcessing}>
+                                {adjustProcessing ? 'Saving...' : 'Save Note & Adjust'}
+                            </PrimaryButton>
+                        </div>
+                    </form>
+                </div>
+            </Modal>
         </AuthenticatedLayout>);
 }

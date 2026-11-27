@@ -3,7 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { FaChartLine, FaRupeeSign, FaCalendarAlt, FaPrint, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaTags, FaCalculator } from 'react-icons/fa';
 
-export default function PnLReport({ filters, summary, productPerformance, overheadCosts }) {
+export default function PnLReport({ filters, summary, productPerformance, overheadCosts, stockLosses = [] }) {
     const [startDate, setStartDate] = useState(filters.start_date);
     const [endDate, setEndDate] = useState(filters.end_date);
 
@@ -211,6 +211,15 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                                     <td className="py-3 px-4 text-gray-700 pl-8">Less: Dokan Overhead & Operational Costs</td>
                                     <td className="py-3 px-4 font-mono text-red-600 text-right">- ₹{summary.totalOverhead.toLocaleString()}</td>
                                 </tr>
+                                {summary.damagedStockLoss > 0 && (
+                                    <tr className="hover:bg-gray-50">
+                                        <td className="py-3 px-4 text-rose-700 pl-8 flex items-center justify-between">
+                                            <span>Less: Damaged, Expired & Lost Stock Loss</span>
+                                            <span className="text-xs text-rose-500 font-normal">Inventory Shrinkage</span>
+                                        </td>
+                                        <td className="py-3 px-4 font-mono text-rose-600 text-right">- ₹{summary.damagedStockLoss.toLocaleString()}</td>
+                                    </tr>
+                                )}
                                 <tr className={`font-extrabold text-base border-t-2 border-b-2 ${isProfit ? 'bg-emerald-50 text-emerald-950 border-emerald-300' : 'bg-red-50 text-red-950 border-red-300'}`}>
                                     <td className="py-4 px-4 uppercase tracking-wider">Net Profit / (Loss)</td>
                                     <td className={`py-4 px-4 font-mono text-right ${isProfit ? 'text-emerald-700' : 'text-red-700'}`}>

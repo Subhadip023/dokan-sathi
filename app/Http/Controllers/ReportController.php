@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Sale;
 use App\Models\OverheadCost;
+use App\Models\StockAdjustment;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,12 +39,21 @@ class ReportController extends Controller
             ->whereBetween('cost_date', [$startDate, $endDate])
             ->get();
 
+        // Fetch Damaged, Expired & Lost Stock Adjustments in date range
+        $stockLosses = StockAdjustment::with('product')
+            ->where('dokan_id', $dokanId)
+            ->whereIn('type', ['damage', 'expired', 'lost'])
+            ->whereBetween('adjustment_date', [$startDate, $endDate])
+            ->get();
+
+        $damagedStockLoss = $stockLosses->sum('total_cost');
+
         // Calculate Core Financial Metrics
         $totalRevenue = $sales->sum(fn($s) => $s->total_amount);
         $totalCogs = $sales->sum(fn($s) => $s->qty * $s->cost_rate);
         $grossProfit = $totalRevenue - $totalCogs;
         $totalOverhead = $overheadCosts->sum('amount');
-        $netProfit = $grossProfit - $totalOverhead;
+        $netProfit = $grossProfit - $totalOverhead - $damagedStockLoss;
 
         $grossMargin = $totalRevenue > 0 ? round(($grossProfit / $totalRevenue) * 100, 2) : 0;
         $netMargin = $totalRevenue > 0 ? round(($netProfit / $totalRevenue) * 100, 2) : 0;
@@ -89,11 +99,13 @@ class ReportController extends Controller
                 'grossProfit' => round($grossProfit, 2),
                 'grossMargin' => $grossMargin,
                 'totalOverhead' => round($totalOverhead, 2),
+                'damagedStockLoss' => round($damagedStockLoss, 2),
                 'netProfit' => round($netProfit, 2),
                 'netMargin' => $netMargin,
             ],
             'productPerformance' => $productPerformance,
             'overheadCosts' => $overheadCosts,
+            'stockLosses' => $stockLosses,
         ]);
     }
 }

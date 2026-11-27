@@ -22,7 +22,8 @@ import {
     FaTimes,
     FaChevronRight,
     FaHandHoldingUsd,
-    FaIdCard
+    FaIdCard,
+    FaRecycle
 } from 'react-icons/fa';
 
 export default function AuthenticatedLayout({ header, children }) {
@@ -49,6 +50,12 @@ export default function AuthenticatedLayout({ header, children }) {
             href: route('products.price-list'),
             active: route().current('products.price-list'),
             icon: FaTags,
+        },
+        {
+            name: 'Damaged & Shop Use',
+            href: route('stock-adjustments.index'),
+            active: route().current('stock-adjustments.*'),
+            icon: FaRecycle,
         },
         {
             name: 'Customers',

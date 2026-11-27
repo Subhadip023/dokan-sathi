@@ -18,6 +18,7 @@ use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\CoustomerGroupController;
+use App\Http\Controllers\StockAdjustmentController;
 
 Route::get('/', function () {
     return Inertia::render('Welcome', [
@@ -51,6 +52,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/sales/payment-status', [SaleController::class, 'updatePaymentStatus'])->name('sales.payment-status');
     Route::resource('sales', SaleController::class);
     Route::resource('overhead-costs', OverheadCostController::class);
+    Route::resource('stock-adjustments', StockAdjustmentController::class)->only(['index', 'store', 'destroy']);
     Route::resource('staff', StaffController::class);
     Route::resource('licenses', LicenseController::class)->except(['create', 'edit', 'show']);
     Route::resource('investments', InvestmentController::class)->except(['create', 'edit', 'show']);
