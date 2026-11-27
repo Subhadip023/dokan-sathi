@@ -1,11 +1,14 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import ProductGallery, { ProductThumb } from '@/Components/ProductGallery';
 import { FaPrint, FaBoxes, FaStore, FaMapMarkerAlt, FaPhoneAlt, FaEnvelope, FaUser, FaSignInAlt, FaCheckCircle, FaFilePdf, FaCalendarAlt } from 'react-icons/fa';
 
 export default function PriceList({ products, dokan: pageDokan }) {
     const { user, current_dokan } = usePage().props.auth || {};
     const activeDokan = pageDokan || current_dokan;
+    const [galleryProduct, setGalleryProduct] = useState(null);
 
     const handlePrint = () => {
         window.print();
@@ -20,6 +23,7 @@ export default function PriceList({ products, dokan: pageDokan }) {
 
     const priceListBody = (
         <div className="mx-auto w-full sm:px-6 lg:px-8 py-6">
+            <ProductGallery product={galleryProduct} onClose={() => setGalleryProduct(null)} />
             {/* Store Information Banner */}
             <div className="bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white rounded-2xl p-6 md:p-8 shadow-lg mb-8 relative overflow-hidden print:bg-none print:text-black print:p-4 print:shadow-none print:border-b-2 print:border-gray-800 print:mb-4">
                 <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
@@ -118,6 +122,20 @@ export default function PriceList({ products, dokan: pageDokan }) {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:hidden print:hidden">
                                 {products.map((p) => (
                                     <div key={p.id} className="p-4 bg-gray-50/70 border border-gray-200 rounded-xl flex flex-col justify-between">
+                                        {p.images?.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setGalleryProduct(p)}
+                                                className="relative -mx-4 -mt-4 mb-3 block aspect-[4/3] overflow-hidden rounded-t-xl bg-white"
+                                            >
+                                                <img src={p.images[0].url} alt={p.name} loading="lazy" className="h-full w-full object-cover" />
+                                                {p.images.length > 1 && (
+                                                    <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">
+                                                        {p.images.length} photos
+                                                    </span>
+                                                )}
+                                            </button>
+                                        )}
                                         <div>
                                             <h3 className="font-bold text-gray-900 text-base mb-1">{p.name}</h3>
                                             {p.description && (
@@ -155,10 +173,15 @@ export default function PriceList({ products, dokan: pageDokan }) {
                                             <tr key={p.id} className="hover:bg-emerald-50/40 transition-colors">
                                                 <td className="py-4 px-5 font-mono text-xs text-gray-400 font-semibold">{idx + 1}</td>
                                                 <td className="py-4 px-5">
-                                                    <span className="font-bold text-gray-900 text-base block">{p.name}</span>
-                                                    {p.description && (
-                                                        <span className="text-xs text-gray-500 block truncate max-w-md">{p.description}</span>
-                                                    )}
+                                                    <div className="flex items-center gap-4">
+                                                        <ProductThumb product={p} size="h-14 w-14 print:h-10 print:w-10" onClick={() => setGalleryProduct(p)} />
+                                                        <div className="min-w-0">
+                                                            <span className="font-bold text-gray-900 text-base block">{p.name}</span>
+                                                            {p.description && (
+                                                                <span className="text-xs text-gray-500 block truncate max-w-md">{p.description}</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
                                                 </td>
                                                 <td className="py-4 px-5 text-center font-mono font-semibold text-gray-700">
                                                     <span className="inline-block bg-gray-100 print:bg-none px-3 py-1 rounded-md text-xs border border-gray-200 print:border-none">

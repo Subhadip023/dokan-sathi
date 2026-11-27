@@ -258,6 +258,14 @@ const SearchableSelect = forwardRef(function SearchableSelect({
         if (opt.selling_rate !== undefined) {
             return (
                 <div className="flex items-center justify-between w-full">
+                    {opt.cover_image?.url && (
+                        <img
+                            src={opt.cover_image.url}
+                            alt=""
+                            loading="lazy"
+                            className="mr-2.5 h-9 w-9 shrink-0 rounded-md border border-gray-200 object-cover"
+                        />
+                    )}
                     <div className="min-w-0 flex-1 pr-2">
                         <div className="flex items-center space-x-1.5">
                             <span className="font-semibold text-gray-900 text-xs">{opt.name}</span>

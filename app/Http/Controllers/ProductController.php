@@ -6,6 +6,10 @@ use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Product;
 use App\Models\Dokan;
+use App\Models\ProductImage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -34,6 +38,7 @@ class ProductController extends Controller
         $totalSellingValuation = $allProducts->sum(fn ($p) => $p->purchased_packets * $p->selling_rate);
 
         $products = Product::query()
+            ->with('images')
             ->where('dokan_id', $dokan?->id)
             ->when($request->input('search'), function ($query, $search) {
                 $query->where(function ($q) use ($search) {
@@ -83,7 +88,10 @@ class ProductController extends Controller
      */
     public function store(StoreProductRequest $request)
     {
-        Product::create($request->validated());
+        DB::transaction(function () use ($request) {
+            $product = Product::create($request->safe()->except('images'));
+            $this->storeImages($product, $request->file('images', []));
+        });
 
         return redirect()->route('products.index');
     }
@@ -109,8 +117,30 @@ class ProductController extends Controller
      */
     public function update(UpdateProductRequest $request, Product $product)
     {
-        $product->update($request->validated());
+        $this->authorizeDokan($request, $product);
 
+        $removeIds = collect($request->input('remove_image_ids', []))->map(fn ($id) => (int) $id);
+        $newFiles = $request->file('images', []);
+
+        $remaining = $product->images()->whereNotIn('id', $removeIds)->count();
+        if ($remaining + count($newFiles) > ProductImage::MAX_PER_PRODUCT) {
+            throw ValidationException::withMessages([
+                'images' => 'A product can have at most ' . ProductImage::MAX_PER_PRODUCT . ' images. Remove some first.',
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $product, $removeIds, $newFiles) {
+            $product->update($request->safe()->except(['images', 'remove_image_ids', 'cover_image_id']));
+
+            // Scoped to this product, so ids belonging to other products are ignored.
+            $product->images()->whereIn('id', $removeIds)->get()->each->delete();
+
+            $this->storeImages($product, $newFiles);
+
+            if ($coverId = $request->input('cover_image_id')) {
+                $this->setCover($product, (int) $coverId);
+            }
+        });
     }
 
     public function syncQuantity(Request $request)
@@ -121,6 +151,8 @@ class ProductController extends Controller
         ]);
 
         $product = Product::findOrFail($request->id);
+        $this->authorizeDokan($request, $product);
+
         $product->purchased_packets = $request->purchased_packets;
         $product->save();
 
@@ -130,9 +162,46 @@ class ProductController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Product $product)
+    public function destroy(Request $request, Product $product)
     {
+        $this->authorizeDokan($request, $product);
+
         $product->delete();
+    }
+
+    private function authorizeDokan(Request $request, Product $product): void
+    {
+        abort_unless((int) $product->dokan_id === (int) $request->user()->currentDokan()?->id, 403);
+    }
+
+    /**
+     * @param  UploadedFile[]  $files
+     */
+    private function storeImages(Product $product, array $files): void
+    {
+        $nextOrder = ((int) $product->images()->max('sort_order')) + ($product->images()->exists() ? 1 : 0);
+
+        foreach ($files as $file) {
+            $product->images()->create([
+                'path' => $file->store("products/{$product->dokan_id}", 'public'),
+                'sort_order' => $nextOrder++,
+            ]);
+        }
+    }
+
+    private function setCover(Product $product, int $coverId): void
+    {
+        $images = $product->images()->get();
+        if (! $images->contains(fn ($img) => (int) $img->id === $coverId)) {
+            return;
+        }
+
+        $ordered = $images->sortBy(fn ($img) => (int) $img->id === $coverId ? -1 : (int) $img->sort_order)->values();
+        foreach ($ordered as $i => $image) {
+            if ((int) $image->sort_order !== $i) {
+                $image->update(['sort_order' => $i]);
+            }
+        }
     }
 
     /**
@@ -157,6 +226,7 @@ class ProductController extends Controller
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             })
+            ->with('images')
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
 
@@ -180,6 +250,7 @@ class ProductController extends Controller
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%");
             })
+            ->with('images')
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
 

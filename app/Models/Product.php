@@ -21,6 +21,25 @@ class Product extends Model
         'selling_rate',
     ];
 
+    protected static function booted(): void
+    {
+        // Delete through Eloquent so each image file is removed from disk too
+        // (the DB foreign key cascade alone would leave orphaned files).
+        static::deleting(function (Product $product) {
+            $product->images()->get()->each->delete();
+        });
+    }
+
+    public function images()
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function coverImage()
+    {
+        return $this->hasOne(ProductImage::class)->ofMany(['sort_order' => 'min', 'id' => 'min']);
+    }
+
     public function dokan()
     {
         return $this->belongsTo(Dokan::class);

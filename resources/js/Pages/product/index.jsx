@@ -12,6 +12,8 @@ import { MdDeleteOutline } from "react-icons/md";
 import QuantityTicker from '@/Components/QuantityTicker';
 import Pagination from '@/Components/Pagination';
 import debounce from 'lodash/debounce';
+import ProductImagesInput from '@/Components/ProductImagesInput';
+import ProductGallery, { ProductThumb } from '@/Components/ProductGallery';
 export default function Dashboard({ products, packetSizes = [], summary, filters }) {
     const current_dokan = usePage().props.auth.current_dokan;
     const user = usePage().props.auth.user;
@@ -21,7 +23,9 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
     const [search, setSearch] = useState(filters.search || '');
     const [packetSizeFilter, setPacketSizeFilter] = useState(filters.packet_size || '');
     const [isEdit, setIdEdit] = useState(false);
-    const { data, setData, post, errors, put, delete: deleteProduct } = useForm({
+    const [existingImages, setExistingImages] = useState([]);
+    const [galleryProduct, setGalleryProduct] = useState(null);
+    const { data, setData, post, errors, processing, transform, delete: deleteProduct } = useForm({
         dokan_id: current_dokan?.id,
         name: '',
         description: '',
@@ -30,7 +34,11 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
         cost_rate: '',
         selling_rate: '',
         reorder_level: 5,
+        images: [],
+        remove_image_ids: [],
+        cover_image_id: null,
     });
+    const imageError = Object.entries(errors).find(([key]) => key === 'images' || key.startsWith('images.'))?.[1];
 
     const performSearch = useCallback(
         debounce((query, pSize) => {
@@ -69,7 +77,11 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             cost_rate: '',
             selling_rate: '',
             reorder_level: 5,
+            images: [],
+            remove_image_ids: [],
+            cover_image_id: null,
         });
+        setExistingImages([]);
     };
 
     const saveForm = (e) => {
@@ -85,11 +97,15 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                 toast.error(isEdit ? 'Failed to update product' : 'Failed to add product');
             }
         };
+        // Files need multipart, and PHP only parses multipart on POST, so updates are
+        // sent as POST with Laravel's _method=PUT spoofing.
         if (isEdit) {
-            put(route('products.update', data.id), options);
+            transform((d) => ({ ...d, _method: 'put' }));
+            post(route('products.update', data.id), { ...options, forceFormData: true });
             return;
         }
-        post(route('products.store'), options);
+        transform((d) => d);
+        post(route('products.store'), { ...options, forceFormData: true });
     };
 
     const editProduct = (product) => {
@@ -105,7 +121,11 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             cost_rate: product.cost_rate ?? '',
             selling_rate: product.selling_rate ?? '',
             reorder_level: product.reorder_level ?? 5,
+            images: [],
+            remove_image_ids: [],
+            cover_image_id: null,
         });
+        setExistingImages(product.images || []);
         setShowModal(true);
     };
 
@@ -173,6 +193,7 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
             header={`Products`}
         >
             <Head title="Products" />
+            <ProductGallery product={galleryProduct} onClose={() => setGalleryProduct(null)} />
             <Modal show={showModal} onClose={() => setShowModal(false)}>
                 <div className="p-6 text-gray-900">
                     <h2 className="text-lg font-medium text-gray-900">
@@ -249,6 +270,17 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                             addClass={`w-full ${isOwner ? 'md:w-1/3 md:pl-2' : 'md:w-1/2 md:pl-2'}`}
                         />
 
+                        <ProductImagesInput
+                            existing={existingImages}
+                            files={data.images}
+                            removeIds={data.remove_image_ids}
+                            coverId={data.cover_image_id}
+                            error={imageError}
+                            onChange={({ files, removeIds, coverId }) =>
+                                setData((d) => ({ ...d, images: files, remove_image_ids: removeIds, cover_image_id: coverId }))
+                            }
+                        />
+
                         <div className="w-full">
                             <label htmlFor="description" className="block text-sm font-medium text-gray-700">
                                 Description
@@ -270,7 +302,7 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                             }}>
                                 Cancel
                             </SecondaryButton>
-                            <PrimaryButton type="submit">Save</PrimaryButton>
+                            <PrimaryButton type="submit" disabled={processing}>{processing ? 'Saving…' : 'Save'}</PrimaryButton>
                         </div>
                     </form>
                 </div>
@@ -338,8 +370,9 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                             <div className="block md:hidden space-y-4">
                                                 {products.data.map((product, index) => (
                                                     <div key={product.id} className={`p-4 rounded-lg border shadow-sm ${product.purchased_packets <= product.reorder_level ? 'bg-red-50 border-red-200 text-red-600' : 'bg-white border-gray-200'}`}>
-                                                        <div className="flex justify-between items-start mb-3">
-                                                            <div>
+                                                        <div className="flex justify-between items-start mb-3 gap-3">
+                                                            <ProductThumb product={product} size="h-14 w-14" onClick={() => setGalleryProduct(product)} />
+                                                            <div className="min-w-0 flex-1">
                                                                 <span className="text-xs font-semibold text-gray-500 block mb-1">#{index + 1}</span>
                                                                 <span className="font-bold text-gray-900 text-lg block">{product.name}</span>
                                                                 {product.description && (
@@ -404,12 +437,17 @@ export default function Dashboard({ products, packetSizes = [], summary, filters
                                                             <tr key={product.id} className={`border-b bg-white hover:bg-gray-50 ${product.purchased_packets <= product.reorder_level ? 'bg-red-50 text-red-600' : ''}`}>
                                                                 <td className="px-4 py-3">{index + 1}</td>
                                                                 <td className="px-4 py-3">
-                                                                    <span className="font-semibold text-gray-900 block">{product.name}</span>
-                                                                    {product.description && (
-                                                                        <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs truncate" title={product.description}>
-                                                                            {product.description}
-                                                                        </span>
-                                                                    )}
+                                                                    <div className="flex items-center gap-3">
+                                                                        <ProductThumb product={product} size="h-11 w-11" onClick={() => setGalleryProduct(product)} />
+                                                                        <div className="min-w-0">
+                                                                            <span className="font-semibold text-gray-900 block">{product.name}</span>
+                                                                            {product.description && (
+                                                                                <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs truncate" title={product.description}>
+                                                                                    {product.description}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
                                                                 </td>
                                                                 <td className="px-4 py-3">
                                                                     <QuantityTicker product={product} />
