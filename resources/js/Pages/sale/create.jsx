@@ -70,6 +70,17 @@ export default function CreateSale({ products, customers }) {
 
     // Refs for keyboard shortcuts (strictly max 2 keys)
     const quickProductSelectRef = useRef(null);
+
+    // Render the item rows as a table on md+ and as cards on phones. Only one is mounted,
+    // so hidden duplicate (required) inputs can't block form submission.
+    const MOBILE_QUERY = '(max-width: 767px)';
+    const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches);
+    useEffect(() => {
+        const mq = window.matchMedia(MOBILE_QUERY);
+        const onChange = (e) => setIsMobile(e.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
     const customerSelectRef = useRef(null);
     const orderDiscountRef = useRef(null);
     const paidAmountRef = useRef(null);
@@ -357,6 +368,54 @@ export default function CreateSale({ products, customers }) {
         return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [showShortcutsModal, data, products]);
 
+    // Price-rule / custom-rate hints shown under the rate input (table and mobile cards).
+    const renderRateHints = (item, itemProduct) => (
+        <>
+            {itemProduct && selectedCustomer?.group && selectedCustomer.group.is_active && (
+                <div className="mt-1">
+                    {parseInt(selectedCustomer.group.discount_type) === 3 && (
+                        <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate" title={`Cost ₹${itemProduct.cost_rate} + ₹${selectedCustomer.group.discount_value} Transport`}>
+                            🏷️ Cost ₹{parseFloat(itemProduct.cost_rate || 0).toFixed(2)} + ₹{parseFloat(selectedCustomer.group.discount_value).toFixed(2)}
+                        </span>
+                    )}
+                    {parseInt(selectedCustomer.group.discount_type) === 1 && (
+                        <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate">
+                            🏷️ {selectedCustomer.group.name} ({parseFloat(selectedCustomer.group.discount_value)}% off)
+                        </span>
+                    )}
+                    {parseInt(selectedCustomer.group.discount_type) === 2 && (
+                        <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate">
+                            🏷️ {selectedCustomer.group.name} (-₹{parseFloat(selectedCustomer.group.discount_value).toFixed(2)})
+                        </span>
+                    )}
+                </div>
+            )}
+            {itemProduct && item.rate !== '' && (parseFloat(item.rate) > parseFloat(itemProduct.selling_rate)) && (
+                <span className="text-[10px] text-emerald-600 block mt-0.5 font-sans font-medium whitespace-nowrap">
+                    +₹{(parseFloat(item.rate) - parseFloat(itemProduct.selling_rate)).toFixed(2)} above list
+                </span>
+            )}
+            {itemProduct && item.rate !== '' && (parseFloat(item.rate) < parseFloat(itemProduct.selling_rate)) && (!selectedCustomer?.group || !selectedCustomer.group.is_active) && (
+                <span className="text-[10px] text-amber-600 block mt-0.5 font-sans whitespace-nowrap">
+                    -₹{(parseFloat(itemProduct.selling_rate) - parseFloat(item.rate)).toFixed(2)} below list
+                </span>
+            )}
+        </>
+    );
+
+    const getRowValues = (item) => {
+        const itemProduct = products.find(p => String(p.id) === String(item.product_id));
+        const defaultRate = itemProduct ? itemProduct.selling_rate : 0;
+        const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
+            ? parseFloat(item.rate)
+            : defaultRate;
+        const qty = parseInt(item.qty) || 0;
+        const itemDisc = parseFloat(item.discount) || 0;
+        const totalItemDisc = itemDisc + grandTotals.splitDiscountPerItem;
+        const lineTotal = itemProduct ? Math.max(0, (qty * rate) - totalItemDisc) : 0;
+        return { itemProduct, qty, lineTotal };
+    };
+
     return (
         <AuthenticatedLayout header="Record New Sale">
             <Head title="Create Sale Invoice" />
@@ -558,7 +617,8 @@ export default function CreateSale({ products, customers }) {
                                     </div>
                                 ) : (
                                     <div className="space-y-3">
-                                        {/* Items Table */}
+                                        {/* Items Table (tablet / desktop) */}
+                                        {!isMobile && (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-left text-sm">
                                                 <thead>
@@ -574,15 +634,7 @@ export default function CreateSale({ products, customers }) {
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-100">
                                                     {data.items.map((item, idx) => {
-                                                        const itemProduct = products.find(p => String(p.id) === String(item.product_id));
-                                                        const defaultRate = itemProduct ? itemProduct.selling_rate : 0;
-                                                        const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
-                                                            ? parseFloat(item.rate)
-                                                            : defaultRate;
-                                                        const qty = parseInt(item.qty) || 0;
-                                                        const itemDisc = parseFloat(item.discount) || 0;
-                                                        const totalItemDisc = itemDisc + grandTotals.splitDiscountPerItem;
-                                                        const lineTotal = itemProduct ? Math.max(0, (qty * rate) - totalItemDisc) : 0;
+                                                        const { itemProduct, qty, lineTotal } = getRowValues(item);
 
                                                         return (
                                                             <tr key={idx} className="hover:bg-gray-50/50 transition-colors align-top">
@@ -625,35 +677,7 @@ export default function CreateSale({ products, customers }) {
                                                                             title="Price list rate is default. You can edit this rate to sell at a custom or higher price."
                                                                         />
                                                                     </div>
-                                                                    {itemProduct && selectedCustomer?.group && selectedCustomer.group.is_active && (
-                                                                        <div className="mt-1">
-                                                                            {parseInt(selectedCustomer.group.discount_type) === 3 && (
-                                                                                <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate" title={`Cost ₹${itemProduct.cost_rate} + ₹${selectedCustomer.group.discount_value} Transport`}>
-                                                                                    🏷️ Cost ₹{parseFloat(itemProduct.cost_rate || 0).toFixed(2)} + ₹{parseFloat(selectedCustomer.group.discount_value).toFixed(2)}
-                                                                                </span>
-                                                                            )}
-                                                                            {parseInt(selectedCustomer.group.discount_type) === 1 && (
-                                                                                <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate">
-                                                                                    🏷️ {selectedCustomer.group.name} ({parseFloat(selectedCustomer.group.discount_value)}% off)
-                                                                                </span>
-                                                                            )}
-                                                                            {parseInt(selectedCustomer.group.discount_type) === 2 && (
-                                                                                <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate">
-                                                                                    🏷️ {selectedCustomer.group.name} (-₹{parseFloat(selectedCustomer.group.discount_value).toFixed(2)})
-                                                                                </span>
-                                                                            )}
-                                                                        </div>
-                                                                    )}
-                                                                    {itemProduct && item.rate !== '' && (parseFloat(item.rate) > parseFloat(itemProduct.selling_rate)) && (
-                                                                        <span className="text-[10px] text-emerald-600 block mt-0.5 font-sans font-medium whitespace-nowrap">
-                                                                            +₹{(parseFloat(item.rate) - parseFloat(itemProduct.selling_rate)).toFixed(2)} above list
-                                                                        </span>
-                                                                    )}
-                                                                    {itemProduct && item.rate !== '' && (parseFloat(item.rate) < parseFloat(itemProduct.selling_rate)) && (!selectedCustomer?.group || !selectedCustomer.group.is_active) && (
-                                                                        <span className="text-[10px] text-amber-600 block mt-0.5 font-sans whitespace-nowrap">
-                                                                            -₹{(parseFloat(itemProduct.selling_rate) - parseFloat(item.rate)).toFixed(2)} below list
-                                                                        </span>
-                                                                    )}
+                                                                    {renderRateHints(item, itemProduct)}
                                                                 </td>
                                                                 <td className="py-3 px-3">
                                                                     <input
@@ -699,6 +723,109 @@ export default function CreateSale({ products, customers }) {
                                                 </tbody>
                                             </table>
                                         </div>
+                                        )}
+
+                                        {/* Item cards (phones) */}
+                                        {isMobile && (
+                                        <div className="space-y-3">
+                                            {data.items.map((item, idx) => {
+                                                const { itemProduct, qty, lineTotal } = getRowValues(item);
+
+                                                return (
+                                                    <div key={idx} className="rounded-xl border border-gray-200 bg-white p-3 shadow-2xs">
+                                                        <div className="flex items-center justify-between mb-2">
+                                                            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Item {idx + 1}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeItemRow(idx)}
+                                                                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 hover:text-red-700"
+                                                                title="Remove item"
+                                                            >
+                                                                <FaTrash size={11} /> Remove
+                                                            </button>
+                                                        </div>
+
+                                                        <SearchableSelect
+                                                            options={products}
+                                                            value={item.product_id}
+                                                            onChange={(val) => updateItemRow(idx, 'product_id', val)}
+                                                            placeholder="Search product..."
+                                                        />
+
+                                                        {itemProduct && (
+                                                            <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
+                                                                <div className="text-xs font-bold text-gray-900">{itemProduct.name}</div>
+                                                                {itemProduct.description && (
+                                                                    <div className="text-[11px] italic leading-snug text-gray-600">{itemProduct.description}</div>
+                                                                )}
+                                                                <div className="mt-1 flex justify-between border-t border-gray-200 pt-1 font-mono text-[10px] text-gray-500">
+                                                                    <span>{qty * itemProduct.packet_size} pcs total</span>
+                                                                    <span>Stock: {itemProduct.purchased_packets} pkts</span>
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        <div className="mt-3 grid grid-cols-3 gap-2">
+                                                            <label className="block">
+                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Rate/Pkt</span>
+                                                                <div className="relative">
+                                                                    <span className="absolute inset-y-0 left-0 flex items-center pl-2 text-xs text-gray-400">₹</span>
+                                                                    <input
+                                                                        type="number"
+                                                                        inputMode="decimal"
+                                                                        step="0.01"
+                                                                        min="0"
+                                                                        className="w-full rounded-md border-gray-300 pl-5 pr-1 text-xs font-mono font-semibold text-gray-800 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                        value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct?.selling_rate || '')}
+                                                                        onChange={(e) => updateItemRow(idx, 'rate', e.target.value)}
+                                                                        placeholder={itemProduct ? String(itemProduct.selling_rate) : '0.00'}
+                                                                    />
+                                                                </div>
+                                                            </label>
+                                                            <label className="block">
+                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Packets</span>
+                                                                <input
+                                                                    type="number"
+                                                                    inputMode="numeric"
+                                                                    min="1"
+                                                                    className="w-full rounded-md border-gray-300 px-2 text-xs font-mono shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                    value={item.qty}
+                                                                    onChange={(e) => updateItemRow(idx, 'qty', e.target.value)}
+                                                                    required
+                                                                />
+                                                            </label>
+                                                            <label className="block">
+                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Disc (₹)</span>
+                                                                <input
+                                                                    type="number"
+                                                                    inputMode="decimal"
+                                                                    step="0.01"
+                                                                    min="0"
+                                                                    className="w-full rounded-md border-gray-300 px-2 text-xs font-mono shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                                                    value={item.discount}
+                                                                    onChange={(e) => updateItemRow(idx, 'discount', e.target.value)}
+                                                                />
+                                                            </label>
+                                                        </div>
+
+                                                        <div className="mt-1">
+                                                            {renderRateHints(item, itemProduct)}
+                                                            {grandTotals.splitDiscountPerItem > 0 && (
+                                                                <span className="mt-0.5 block text-[10px] text-amber-600">
+                                                                    +₹{grandTotals.splitDiscountPerItem.toFixed(2)} order disc
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-2">
+                                                            <span className="text-xs font-medium text-gray-500">Subtotal</span>
+                                                            <span className="font-mono text-sm font-bold text-emerald-700">₹{lineTotal.toFixed(2)}</span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                        )}
 
                                         <div className="pt-2">
                                             <button
