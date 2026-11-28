@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 class SaleController extends Controller
@@ -102,8 +103,10 @@ class SaleController extends Controller
             $first = $group->first();
             $totalAmount = $group->sum(fn($s) => $s->total_amount);
             $totalProfit = $group->sum(fn($s) => $s->profit);
-            $totalPackets = $group->sum('qty');
-            $totalPieces = $group->sum(fn($s) => $s->qty * $s->packet_size);
+            // Packets/pieces count only counted items; kg/litre amounts can't be added to pieces.
+            $counted = $group->reject(fn($s) => Product::unitIsLoose($s->unit));
+            $totalPackets = $counted->sum('qty');
+            $totalPieces = $counted->sum(fn($s) => $s->qty * $s->packet_size);
 
             $groupPaidAmount = $group->sum('paid_amount');
             $groupDueAmount = $group->sum('due_amount');
@@ -147,6 +150,7 @@ class SaleController extends Controller
                     'family_name' => $s->product?->variant_label ? $s->product->family?->name : null,
                     'variant_label' => $s->product?->family ? $s->product->variant_label : null,
                     'qty' => $s->qty,
+                    'unit' => $s->unit,
                     'packet_size' => $s->packet_size,
                     'rate' => $s->rate,
                     'cost_rate' => $s->cost_rate,
@@ -209,7 +213,7 @@ class SaleController extends Controller
             });
         }
 
-        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
         $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
         return Inertia::render('sale/index', [
@@ -249,7 +253,7 @@ class SaleController extends Controller
         $dokan = $request->user()->currentDokan();
         $dokanId = $dokan?->id;
 
-        $products = Product::where('dokan_id', $dokanId)->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        $products = Product::where('dokan_id', $dokanId)->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
         Product::attachFamilyFallbackImages($products);
         $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
@@ -281,8 +285,9 @@ class SaleController extends Controller
             // Calculate total invoice order amount
             $totalOrderAmount = 0;
             $preparedItems = [];
-            foreach ($request->items as $item) {
+            foreach ($request->items as $index => $item) {
                 $product = Product::where('dokan_id', $dokan->id)->lockForUpdate()->findOrFail($item['product_id']);
+                $this->assertQuantityFitsUnit($product, $item['qty'], "items.{$index}.qty");
                 
                 // Allow custom selling rate per sale (defaults to product selling_rate if not specified)
                 $rate = (isset($item['rate']) && is_numeric($item['rate']) && floatval($item['rate']) > 0)
@@ -332,6 +337,7 @@ class SaleController extends Controller
                     'customer_id'    => $request->customer_id ?: null,
                     'product_id'     => $product->id,
                     'qty'            => $prep['qty'],
+                    'unit'           => $product->unit,
                     'packet_size'    => $product->packet_size,
                     'rate'           => $prep['rate'],
                     'cost_rate'      => $product->cost_rate,
@@ -431,6 +437,7 @@ class SaleController extends Controller
 
             // Deduct new product stock
             $newProduct = Product::where('dokan_id', $dokan->id)->lockForUpdate()->findOrFail($request->product_id);
+            $this->assertQuantityFitsUnit($newProduct, $request->qty, 'qty');
             $newProduct->decrement('purchased_packets', $request->qty);
 
             $sale->update([
@@ -438,6 +445,7 @@ class SaleController extends Controller
                 'customer_id' => $request->customer_id ?: null,
                 'product_id' => $newProduct->id,
                 'qty' => $request->qty,
+                'unit' => $newProduct->unit,
                 'packet_size' => $newProduct->packet_size,
                 'rate' => $newProduct->selling_rate,
                 'cost_rate' => $newProduct->cost_rate,
@@ -498,7 +506,7 @@ class SaleController extends Controller
                 if ($item->product_id) {
                     $product = Product::where('dokan_id', $dokan->id)->lockForUpdate()->find($item->product_id);
                     if ($product) {
-                        $product->increment('purchased_packets', max(0, (int)$item->qty));
+                        $product->increment('purchased_packets', max(0, (float) $item->qty));
                     }
                 }
                 $item->delete();
@@ -506,6 +514,18 @@ class SaleController extends Controller
         });
 
         return redirect()->route('sales.index')->with('success', 'Sale invoice deleted and stock restored.');
+    }
+
+    /** Whole numbers for pieces, up to 3 decimals for loose units (kg, litre, ...). */
+    private function assertQuantityFitsUnit(Product $product, $qty, string $field): void
+    {
+        if (! Product::isValidQuantityFor($product->unit, $qty)) {
+            throw ValidationException::withMessages([
+                $field => $product->isLoose()
+                    ? "{$product->name}: use at most 3 decimal places."
+                    : "{$product->name} is sold in pieces, so the quantity must be a whole number.",
+            ]);
+        }
     }
 
     /**

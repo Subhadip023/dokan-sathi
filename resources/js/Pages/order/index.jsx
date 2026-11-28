@@ -30,6 +30,7 @@ import {
 } from 'react-icons/fa';
 import { MdDeleteOutline } from 'react-icons/md';
 import debounce from 'lodash/debounce';
+import { isLoose, formatQty, perUnit } from '@/lib/units';
 
 export default function OrderIndex({ orders, summary, suppliers, customers = [], products, filters }) {
     const current_dokan = usePage().props.auth.current_dokan;
@@ -233,7 +234,7 @@ export default function OrderIndex({ orders, summary, suppliers, customers = [],
                                                         <span className="text-[11px] text-gray-500 block italic">{prod.description}</span>
                                                     )}
                                                 </td>
-                                                <td className="py-2.5 px-3 text-center font-mono font-semibold">{item.quantity} pkt</td>
+                                                <td className="py-2.5 px-3 text-center font-mono font-semibold">{isLoose(item.unit) ? formatQty(item.quantity, item.unit) : `${item.quantity} pkt`}</td>
                                                 <td className="py-2.5 px-3 text-right font-mono">₹{item.unit_cost}</td>
                                                 <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-semibold">
                                                     ₹{prod.selling_rate || item.unit_cost}
@@ -420,7 +421,7 @@ export default function OrderIndex({ orders, summary, suppliers, customers = [],
                                         <tbody className="divide-y divide-gray-100">
                                             {orders.data.map((order) => {
                                                 const isExpanded = expandedOrderId === order.id;
-                                                const totalPkts = order.items.reduce((sum, i) => sum + i.quantity, 0);
+                                                const totalPkts = order.items.filter(i => !isLoose(i.unit)).reduce((sum, i) => sum + i.quantity, 0);
 
                                                 return (
                                                      <React.Fragment key={order.id}>
@@ -502,7 +503,7 @@ export default function OrderIndex({ orders, summary, suppliers, customers = [],
                                                                         {order.items.length} product{order.items.length > 1 ? 's' : ''} ({totalPkts} pkts)
                                                                     </span>
                                                                     <span className="text-xs text-gray-600 truncate max-w-xs">
-                                                                        {order.items.map(i => `${i.product_name} (${i.quantity} pkt)`).join(', ')}
+                                                                        {order.items.map(i => `${i.product_name} (${isLoose(i.unit) ? formatQty(i.quantity, i.unit) : `${i.quantity} pkt`})`).join(', ')}
                                                                     </span>
                                                                 </div>
                                                             </td>
@@ -567,10 +568,10 @@ export default function OrderIndex({ orders, summary, suppliers, customers = [],
                                                                                             )}
                                                                                         </div>
                                                                                         <div className="flex items-center space-x-4 font-mono">
-                                                                                            <span className="text-gray-600">{item.quantity} pkt</span>
-                                                                                            <span className="text-gray-500">CP: ₹{item.unit_cost}/pkt</span>
+                                                                                            <span className="text-gray-600">{isLoose(item.unit) ? formatQty(item.quantity, item.unit) : `${item.quantity} pkt`}</span>
+                                                                                            <span className="text-gray-500">CP: ₹{item.unit_cost}{perUnit(item.unit)}</span>
                                                                                             <span className="text-emerald-700 font-semibold">
-                                                                                                SP: ₹{prod.selling_rate || item.unit_cost}/pkt
+                                                                                                SP: ₹{prod.selling_rate || item.unit_cost}{perUnit(item.unit)}
                                                                                             </span>
                                                                                             <span className="font-bold text-indigo-700">₹{item.total_cost}</span>
                                                                                         </div>

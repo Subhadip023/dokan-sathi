@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
+use App\Rules\QuantityForUnit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,6 +32,18 @@ class StoreProductRequest extends FormRequest
         ];
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('unit')) {
+            $this->merge(['unit' => Product::UNIT_PIECES]);
+        }
+
+        // Loose goods have no packets: one stock unit is one kg/litre/...
+        if (Product::unitIsLoose($this->input('unit'))) {
+            $this->merge(['packet_size' => 1]);
+        }
+    }
+
     public function rules(): array
     {
         $currentDokanId = $this->user()->currentDokan()?->id;
@@ -38,7 +52,8 @@ class StoreProductRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'reorder_level' => 'required|integer|min:0',
-            'purchased_packets' => 'required|integer|min:0',
+            'unit' => ['required', Rule::in(array_keys(Product::UNITS))],
+            'purchased_packets' => ['required', 'numeric', 'min:0', new QuantityForUnit($this->input('unit'))],
             'packet_size' => 'required|integer|min:1',
             'cost_rate' => 'required|numeric|min:0',
             'selling_rate' => 'required|numeric|min:0',

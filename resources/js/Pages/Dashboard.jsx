@@ -1,6 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 import SalesGraph from '@/Components/SalesGraph';
+import { formatQty } from '@/lib/units';
 
 export default function Dashboard({ totalProducts, lowStock, totalValue, lowStockProducts = [], salesChartData = {} }) {
     const user = usePage().props.auth.user;
@@ -73,7 +74,7 @@ export default function Dashboard({ totalProducts, lowStock, totalValue, lowStoc
                                                 <div className="flex items-center space-x-1.5">
                                                     <span className="text-gray-500">Stock:</span>
                                                     <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800">
-                                                        {product.purchased_packets} pkts
+                                                        {formatQty(product.purchased_packets, product.unit)}
                                                     </span>
                                                 </div>
                                                 {product.reorder_level !== undefined && (
@@ -118,7 +119,7 @@ export default function Dashboard({ totalProducts, lowStock, totalValue, lowStoc
                                                     </td>
                                                     {isOwner && <td className="px-4 py-3">₹{product.cost_rate}</td>}
                                                     <td className="px-4 py-3">₹{product.selling_rate}</td>
-                                                    <td className="px-4 py-3">{product.purchased_packets}</td>
+                                                    <td className="px-4 py-3">{formatQty(product.purchased_packets, product.unit)}</td>
                                                 </tr>
                                             ))
                                         ) : (

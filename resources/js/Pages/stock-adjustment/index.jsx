@@ -26,6 +26,7 @@ import {
     FaArrowUp
 } from 'react-icons/fa';
 import { MdDeleteOutline } from 'react-icons/md';
+import { isLoose, qtyMin, qtyStep, parseQty, formatQty, perUnit } from '@/lib/units';
 
 export default function StockAdjustmentIndex({ adjustments, products = [], summary, filters }) {
     const current_dokan = usePage().props.auth.current_dokan;
@@ -248,6 +249,7 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                             </div>
                             <div className="mt-2 text-2xl font-black text-gray-900">
                                 {summary.totalAdjustedPackets} <span className="text-sm font-medium text-gray-500">pkts</span>
+                                <span className="block text-[10px] font-normal text-gray-400">packet items only</span>
                             </div>
                             <span className="text-xs text-gray-400 mt-1 block">Damaged + Used + Expired</span>
                         </div>
@@ -259,6 +261,7 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                             </div>
                             <div className="mt-2 text-2xl font-black text-emerald-600">
                                 {summary.totalRestockedPackets} <span className="text-sm font-medium text-gray-500">pkts</span>
+                                <span className="block text-[10px] font-normal text-gray-400">packet items only</span>
                             </div>
                             <span className="text-xs text-gray-400 mt-1 block">Added back to shelf</span>
                         </div>
@@ -358,10 +361,12 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                                                     <div>
                                                         <span className="text-gray-500 block">Quantity</span>
                                                         <span className="font-bold text-gray-900 text-sm">
-                                                            {item.quantity} pkts{' '}
-                                                            <span className="text-gray-400 font-normal">
-                                                                ({item.quantity * (item.packet_size || 1)} pcs)
-                                                            </span>
+                                                            {formatQty(item.quantity, item.unit)}{' '}
+                                                            {!isLoose(item.unit) && (
+                                                                <span className="text-gray-400 font-normal">
+                                                                    ({item.quantity * (item.packet_size || 1)} pcs)
+                                                                </span>
+                                                            )}
                                                         </span>
                                                     </div>
                                                     {isOwner && item.total_cost !== undefined && (
@@ -445,11 +450,13 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                                                         </td>
                                                         <td className="px-5 py-4 text-center">
                                                             <span className={`font-mono font-bold text-sm ${item.type === 'return_restock' ? 'text-emerald-600' : 'text-gray-900'}`}>
-                                                                {item.type === 'return_restock' ? '+' : '-'}{item.quantity} pkts
+                                                                {item.type === 'return_restock' ? '+' : '-'}{formatQty(item.quantity, item.unit)}
                                                             </span>
-                                                            <span className="text-xs text-gray-400 block">
-                                                                ({item.quantity * (item.packet_size || 1)} pcs)
-                                                            </span>
+                                                            {!isLoose(item.unit) && (
+                                                                <span className="text-xs text-gray-400 block">
+                                                                    ({item.quantity * (item.packet_size || 1)} pcs)
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         {isOwner && (
                                                             <td className="px-5 py-4 text-right whitespace-nowrap font-mono font-bold text-sm">
@@ -460,7 +467,7 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                                                                 ) : '-'}
                                                                 {item.cost_rate !== undefined && (
                                                                     <span className="text-xs text-gray-400 block font-normal">
-                                                                        @ ₹{item.cost_rate}/pkt
+                                                                        @ ₹{item.cost_rate}{perUnit(item.unit)}
                                                                     </span>
                                                                 )}
                                                             </td>
@@ -545,12 +552,12 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                             {selectedProduct && (
                                 <div className="mt-2 p-2.5 bg-gray-50 border border-gray-200 rounded-lg flex items-center justify-between text-xs text-gray-600">
                                     <span>
-                                        Current Stock: <strong className="text-gray-900">{selectedProduct.purchased_packets} pkts</strong>{' '}
-                                        ({selectedProduct.purchased_packets * (selectedProduct.packet_size || 1)} pcs)
+                                        Current Stock: <strong className="text-gray-900">{formatQty(selectedProduct.purchased_packets, selectedProduct.unit)}</strong>{' '}
+                                        {!isLoose(selectedProduct.unit) && `(${selectedProduct.purchased_packets * (selectedProduct.packet_size || 1)} pcs)`}
                                     </span>
                                     {isOwner && (
                                         <span>
-                                            Cost Rate: <strong className="text-indigo-700">₹{selectedProduct.cost_rate}</strong>/pkt
+                                            Cost Rate: <strong className="text-indigo-700">₹{selectedProduct.cost_rate}</strong>{perUnit(selectedProduct.unit)}
                                         </span>
                                     )}
                                 </div>
@@ -628,20 +635,20 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
-                                    Quantity (Packets) <span className="text-red-500">*</span>
+                                    Quantity ({isLoose(selectedProduct?.unit) ? selectedProduct.unit : 'Packets'}) <span className="text-red-500">*</span>
                                 </label>
                                 <input
                                     type="number"
-                                    min="1"
-                                    step="1"
+                                    min={qtyMin(selectedProduct?.unit)}
+                                    step={qtyStep(selectedProduct?.unit)}
                                     value={data.quantity}
                                     onChange={(e) => setData('quantity', e.target.value)}
                                     className="w-full text-sm py-2 px-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
                                     required
                                 />
-                                {selectedProduct && (
+                                {selectedProduct && !isLoose(selectedProduct.unit) && (
                                     <span className="text-[11px] text-gray-500 mt-1 block">
-                                        = {((parseInt(data.quantity) || 0) * (selectedProduct.packet_size || 1))} pieces
+                                        = {(parseQty(data.quantity, selectedProduct.unit) * (selectedProduct.packet_size || 1))} pieces
                                     </span>
                                 )}
                                 {errors.quantity && (
@@ -707,7 +714,7 @@ export default function StockAdjustmentIndex({ adjustments, products = [], summa
                                     <span className="font-semibold block">Inventory & Financial Impact:</span>
                                     <span>
                                         {data.type === 'return_restock' ? 'Restocking ' : 'Deducting '} 
-                                        <strong>{data.quantity} pkts</strong> from available stock.
+                                        <strong>{formatQty(data.quantity, selectedProduct?.unit)}</strong> from available stock.
                                     </span>
                                 </div>
                                 <div className="text-right">

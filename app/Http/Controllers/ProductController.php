@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Dokan;
 use App\Models\ProductFamily;
 use App\Models\ProductImage;
+use App\Rules\QuantityForUnit;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,8 +35,12 @@ class ProductController extends Controller
             ->orderBy('packet_size', 'asc')
             ->pluck('packet_size');
 
-        $totalPackets = $allProducts->sum('purchased_packets');
-        $totalPieces = $allProducts->sum(fn ($p) => $p->purchased_packets * $p->packet_size);
+        // Packet/piece totals only make sense for counted products; loose stock is totalled per unit.
+        [$looseProducts, $countedProducts] = $allProducts->partition(fn ($p) => $p->isLoose());
+        $totalPackets = $countedProducts->sum('purchased_packets');
+        $totalPieces = $countedProducts->sum(fn ($p) => $p->purchased_packets * $p->packet_size);
+        $looseStock = $looseProducts->groupBy('unit')
+            ->map(fn ($group) => round($group->sum('purchased_packets'), 3));
         $totalCostValuation = $isEmployee ? 0 : $allProducts->sum(fn ($p) => $p->purchased_packets * $p->cost_rate);
         $totalSellingValuation = $allProducts->sum(fn ($p) => $p->purchased_packets * $p->selling_rate);
 
@@ -69,10 +74,12 @@ class ProductController extends Controller
             'products' => $products,
             'packetSizes' => $packetSizes,
             'families' => ProductFamily::where('dokan_id', $dokan?->id)->orderBy('name')->get(['id', 'name']),
+            'units' => Product::UNITS,
             'summary' => [
                 'totalCount' => $allProducts->count(),
                 'totalPackets' => $totalPackets,
                 'totalPieces' => $totalPieces,
+                'looseStock' => $looseStock,
                 'totalCostValuation' => $isEmployee ? null : round($totalCostValuation, 2),
                 'totalSellingValuation' => round($totalSellingValuation, 2),
             ],
@@ -254,16 +261,20 @@ class ProductController extends Controller
     {
         $request->validate([
             'id' => 'required|exists:products,id',
-            'purchased_packets' => 'required|integer|min:0',
+            'purchased_packets' => 'required|numeric|min:0',
         ]);
 
         $product = Product::findOrFail($request->id);
         $this->authorizeDokan($request, $product);
 
+        $request->validate([
+            'purchased_packets' => [new QuantityForUnit($product->unit)],
+        ]);
+
         $product->purchased_packets = $request->purchased_packets;
         $product->save();
 
-        return redirect()->back()->with('success', 'Packets updated successfully');
+        return redirect()->back()->with('success', 'Stock updated successfully');
     }
 
     /**
@@ -343,7 +354,7 @@ class ProductController extends Controller
             })
             ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
-            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
 
         Product::attachFamilyFallbackImages($products);
 
@@ -369,7 +380,7 @@ class ProductController extends Controller
             })
             ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
-            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'packet_size', 'selling_rate', 'purchased_packets', 'reorder_level']);
 
         Product::attachFamilyFallbackImages($products);
 
@@ -390,7 +401,7 @@ class ProductController extends Controller
         $products = Product::query()
             ->where('dokan_id', $dokan->id)
             ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'description', 'packet_size', 'selling_rate']);
+            ->get(['id', 'name', 'unit', 'description', 'packet_size', 'selling_rate']);
 
         $pdf = Pdf::loadView('pdf.price-list', [
             'dokan' => $dokan,

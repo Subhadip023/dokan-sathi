@@ -14,8 +14,17 @@ class OrderItem extends Model
         'product_id',
         'product_name',
         'quantity',
+        'unit',
         'unit_cost',
         'total_cost',
+    ];
+
+    protected $attributes = [
+        'unit' => Product::UNIT_PIECES,
+    ];
+
+    protected $casts = [
+        'quantity' => 'float',
     ];
 
     public function order()

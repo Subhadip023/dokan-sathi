@@ -25,6 +25,7 @@ import {
     FaStore
 } from 'react-icons/fa';
 import { MdDeleteOutline } from 'react-icons/md';
+import { isLoose, qtyMin, qtyStep, parseQty, cleanQty, formatQty, perUnit } from '@/lib/units';
 
 export default function CreateOrder({ suppliers = [], customers = [], products = [], order = null, isEdit = false }) {
     const current_dokan = usePage().props.auth.current_dokan;
@@ -108,7 +109,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
         const existingIdx = data.items.findIndex(item => String(item.product_id) === String(quickProductId));
         if (existingIdx >= 0) {
             const updated = [...data.items];
-            updated[existingIdx].quantity = (parseInt(updated[existingIdx].quantity) || 0) + 1;
+            updated[existingIdx].quantity = cleanQty(parseQty(updated[existingIdx].quantity, prod.unit) + 1);
             setData('items', updated);
             toast.success(`Increased quantity for "${prod.name}"`);
         } else {
@@ -164,24 +165,32 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
         let totalCost = 0;
         let totalPackets = 0;
         let totalUnits = 0;
+        const looseTotals = {}; // kg/litre amounts can't be added to packets
 
         data.items.forEach(item => {
-            const qty = parseInt(item.quantity) || 0;
+            // New products typed into an order are counted in pieces; linked ones use their unit.
+            const unit = products.find(p => String(p.id) === String(item.product_id))?.unit;
+            const qty = parseQty(item.quantity, unit);
             const cost = parseFloat(item.unit_cost) || 0;
             const size = parseInt(item.packet_size) || 1;
 
             totalCost += qty * cost;
-            totalPackets += qty;
-            totalUnits += qty * size;
+            if (isLoose(unit)) {
+                looseTotals[unit] = cleanQty((looseTotals[unit] || 0) + qty);
+            } else {
+                totalPackets += qty;
+                totalUnits += qty * size;
+            }
         });
 
         return {
             totalItems: data.items.length,
             totalPackets,
             totalUnits,
+            looseTotals,
             totalCost: Math.max(0, totalCost),
         };
-    }, [data.items]);
+    }, [data.items, products]);
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -200,7 +209,8 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                 },
                 onError: (err) => {
                     console.error(err);
-                    toast.error('Failed to update purchase order. Please check inputs.');
+                    const qtyError = Object.entries(err).find(([key]) => key.endsWith('.quantity'))?.[1];
+                    toast.error(qtyError || 'Failed to update purchase order. Please check inputs.');
                 }
             });
         } else {
@@ -210,7 +220,8 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                 },
                 onError: (err) => {
                     console.error(err);
-                    toast.error('Failed to create purchase order. Please check inputs.');
+                    const qtyError = Object.entries(err).find(([key]) => key.endsWith('.quantity'))?.[1];
+                    toast.error(qtyError || 'Failed to create purchase order. Please check inputs.');
                 }
             });
         }
@@ -248,7 +259,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
             variant_label: p.variant_label,
             family: p.family,
             description: p.description || '',
-            subtitle: `${p.description ? `${p.description} • ` : ''}Stock: ${p.purchased_packets} pkt • CP: ₹${p.cost_rate} • SP: ₹${p.selling_rate}`,
+            subtitle: `${p.description ? `${p.description} • ` : ''}Stock: ${formatQty(p.purchased_packets, p.unit)} • CP: ₹${p.cost_rate}${isLoose(p.unit) ? perUnit(p.unit) : ''} • SP: ₹${p.selling_rate}${isLoose(p.unit) ? perUnit(p.unit) : ''}`,
             purchased_packets: p.purchased_packets,
             packet_size: p.packet_size || 1,
             stock: p.purchased_packets,
@@ -541,6 +552,8 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                         const isCatalogProduct = Boolean(item.product_id);
                                         const catalogProd = isCatalogProduct ? products.find(p => String(p.id) === String(item.product_id)) : null;
                                         const lineTotal = (parseFloat(item.quantity) || 0) * (parseFloat(item.unit_cost) || 0);
+                                        const unit = catalogProd?.unit || 'pcs';
+                                        const loose = isLoose(unit);
 
                                         return (
                                             <div key={idx} className="pt-4 first:pt-0 space-y-3">
@@ -553,7 +566,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                                             </label>
                                                             {isCatalogProduct ? (
                                                                 <span className="text-[10px] bg-emerald-50 text-emerald-700 font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                                                                    Catalog #{item.product_id} (Stock: {catalogProd?.purchased_packets || 0} pkt)
+                                                                    Catalog #{item.product_id} (Stock: {formatQty(catalogProd?.purchased_packets || 0, unit)})
                                                                 </span>
                                                             ) : (
                                                                 <span className="text-[10px] bg-amber-50 text-amber-800 font-medium px-2 py-0.5 rounded border border-amber-200">
@@ -608,11 +621,12 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                                     {/* Quantity (Packets) */}
                                                     <div className="col-span-6 md:col-span-2">
                                                         <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                                                            Packets (Qty) <span className="text-red-500">*</span>
+                                                            {loose ? `Qty (${unit})` : 'Packets (Qty)'} <span className="text-red-500">*</span>
                                                         </label>
                                                         <input
                                                             type="number"
-                                                            min="1"
+                                                            min={qtyMin(unit)}
+                                                            step={qtyStep(unit)}
                                                             className="w-full rounded-md border-gray-300 text-xs font-mono font-bold text-center shadow-2xs"
                                                             value={item.quantity}
                                                             onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
@@ -623,7 +637,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                                     {/* Cost / Packet (CP) */}
                                                     <div className="col-span-6 md:col-span-2">
                                                         <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                                                            Cost / Pkt (₹) <span className="text-red-500">*</span>
+                                                            Cost {loose ? `/ ${unit}` : '/ Pkt'} (₹) <span className="text-red-500">*</span>
                                                         </label>
                                                         <input
                                                             type="number"
@@ -639,7 +653,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                                     {/* Selling Rate / Packet (SP) */}
                                                     <div className="col-span-6 md:col-span-2">
                                                         <label className="block text-[11px] font-semibold text-gray-700 mb-1">
-                                                            Selling / Pkt (₹)
+                                                            Selling {loose ? `/ ${unit}` : '/ Pkt'} (₹)
                                                         </label>
                                                         <input
                                                             type="number"
@@ -674,6 +688,8 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                                         <input
                                                             type="number"
                                                             min="1"
+                                                            disabled={loose}
+                                                            title={loose ? `Sold loose per ${unit}` : undefined}
                                                             className="w-full rounded border-gray-300 text-xs py-1.5 px-2 font-mono text-center shadow-2xs"
                                                             value={item.packet_size}
                                                             onChange={(e) => handleItemChange(idx, 'packet_size', e.target.value)}
@@ -716,6 +732,9 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                         <span>Total Lines: <strong>{summary.totalItems}</strong></span>
                                         <span>Total Packets: <strong>{summary.totalPackets}</strong></span>
                                         <span>Total Units: <strong>{summary.totalUnits}</strong></span>
+                                        {Object.entries(summary.looseTotals).map(([unit, qty]) => (
+                                            <span key={unit}>Loose: <strong>{formatQty(qty, unit)}</strong></span>
+                                        ))}
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <span className="text-gray-600 uppercase tracking-wider text-[11px]">Subtotal Cost:</span>
@@ -759,7 +778,10 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                     </div>
                                     <div className="flex justify-between items-center text-gray-600">
                                         <span>Total Quantity:</span>
-                                        <span className="font-mono font-semibold text-gray-800">{summary.totalPackets} packets</span>
+                                        <span className="font-mono font-semibold text-gray-800">
+                                            {summary.totalPackets} packets
+                                            {Object.entries(summary.looseTotals).map(([unit, qty]) => ` + ${formatQty(qty, unit)}`).join('')}
+                                        </span>
                                     </div>
                                     <div className="flex justify-between items-center text-gray-600">
                                         <span>Total Units / Pieces:</span>

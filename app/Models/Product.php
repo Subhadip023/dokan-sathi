@@ -11,11 +11,27 @@ class Product extends Model
     /** @use HasFactory<\Database\Factories\ProductFactory> */
     use HasFactory;
 
+    /** Counted in whole pieces/packets. The default for every product created before units existed. */
+    const UNIT_PIECES = 'pcs';
+
+    /**
+     * Units a product can be sold in. Anything other than pieces is sold loose:
+     * stock, rates and sold quantities are per unit and may have up to 3 decimals.
+     */
+    const UNITS = [
+        'pcs' => 'Pieces / Packets',
+        'kg' => 'Kilogram (kg)',
+        'g' => 'Gram (g)',
+        'litre' => 'Litre',
+        'ml' => 'Millilitre (ml)',
+    ];
+
     protected $fillable = [
         'dokan_id',
         'product_family_id',
         'name',
         'variant_label',
+        'unit',
         'description',
         'reorder_level',
         'purchased_packets',
@@ -23,6 +39,49 @@ class Product extends Model
         'cost_rate',
         'selling_rate',
     ];
+
+    protected $attributes = [
+        'unit' => self::UNIT_PIECES,
+    ];
+
+    // DECIMAL columns come back from MySQL as strings ("5.000"); cast so the frontend
+    // receives numbers and existing whole-number stock still shows as 5, not "5.000".
+    protected $casts = [
+        'purchased_packets' => 'float',
+    ];
+
+    public function isLoose(): bool
+    {
+        return self::unitIsLoose($this->unit);
+    }
+
+    public static function unitIsLoose(?string $unit): bool
+    {
+        return ($unit ?? self::UNIT_PIECES) !== self::UNIT_PIECES;
+    }
+
+    /**
+     * Whether $qty is an allowed quantity for this unit: whole numbers for pieces,
+     * up to 3 decimals for loose units.
+     */
+    public static function isValidQuantityFor(?string $unit, $qty): bool
+    {
+        if (! is_numeric($qty)) {
+            return false;
+        }
+
+        $decimals = self::unitIsLoose($unit) ? 3 : 0;
+
+        return round((float) $qty, $decimals) == (float) $qty;
+    }
+
+    /** Whether the unit can still be changed without changing the meaning of recorded history. */
+    public function hasStockHistory(): bool
+    {
+        return $this->sales()->exists()
+            || $this->stockAdjustments()->exists()
+            || OrderItem::where('product_id', $this->id)->exists();
+    }
 
     protected static function booted(): void
     {

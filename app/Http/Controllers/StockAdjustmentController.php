@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 class StockAdjustmentController extends Controller
@@ -83,8 +84,10 @@ class StockAdjustmentController extends Controller
         $allAdjustments = StockAdjustment::where('dokan_id', $dokanId)->get();
         $totalDamageLoss = $allAdjustments->whereIn('type', ['damage', 'expired', 'lost'])->sum('total_cost');
         $totalShopUseCost = $allAdjustments->where('type', 'shop_use')->sum('total_cost');
-        $totalRestockedPackets = $allAdjustments->where('type', 'return_restock')->sum('quantity');
-        $totalAdjustedPackets = $allAdjustments->whereIn('type', ['damage', 'expired', 'shop_use', 'lost'])->sum('quantity');
+        // Packet counts only; kg/litre amounts can't be added to packets (their cost is still in the ₹ totals).
+        $countedAdjustments = $allAdjustments->where('unit', Product::UNIT_PIECES);
+        $totalRestockedPackets = $countedAdjustments->where('type', 'return_restock')->sum('quantity');
+        $totalAdjustedPackets = $countedAdjustments->whereIn('type', ['damage', 'expired', 'shop_use', 'lost'])->sum('quantity');
 
         if ($isEmployee) {
             $adjustments->getCollection()->transform(function ($item) {
@@ -96,7 +99,7 @@ class StockAdjustmentController extends Controller
         $products = Product::where('dokan_id', $dokanId)
             ->with('family:id,name')
             ->orderBy('name', 'asc')
-            ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'purchased_packets', 'packet_size', 'cost_rate', 'selling_rate']);
+            ->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'purchased_packets', 'packet_size', 'cost_rate', 'selling_rate']);
 
         return Inertia::render('stock-adjustment/index', [
             'adjustments' => $adjustments,
@@ -105,8 +108,8 @@ class StockAdjustmentController extends Controller
                 'totalRecords' => $allAdjustments->count(),
                 'totalDamageLoss' => $isEmployee ? null : round($totalDamageLoss, 2),
                 'totalShopUseCost' => $isEmployee ? null : round($totalShopUseCost, 2),
-                'totalRestockedPackets' => (int) $totalRestockedPackets,
-                'totalAdjustedPackets' => (int) $totalAdjustedPackets,
+                'totalRestockedPackets' => round((float) $totalRestockedPackets, 3),
+                'totalAdjustedPackets' => round((float) $totalAdjustedPackets, 3),
             ],
             'filters' => array_merge($request->only(['search', 'type', 'product_id', 'period', 'start_date', 'end_date']), [
                 'period' => $period,
@@ -130,7 +133,8 @@ class StockAdjustmentController extends Controller
         $validated = $request->validate([
             'product_id' => 'required|exists:products,id',
             'type' => 'required|in:damage,expired,shop_use,lost,return_restock',
-            'quantity' => 'required|integer|min:1',
+            // Whole-number vs decimal is checked against the product's unit below.
+            'quantity' => 'required|numeric|min:0.001',
             'adjustment_date' => 'required|date',
             'note' => 'nullable|string|max:1000',
             'create_overhead_expense' => 'nullable|boolean',
@@ -141,7 +145,18 @@ class StockAdjustmentController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($validated['product_id']);
 
-            $quantity = (int) $validated['quantity'];
+            if (! Product::isValidQuantityFor($product->unit, $validated['quantity'])) {
+                throw ValidationException::withMessages([
+                    'quantity' => $product->isLoose()
+                        ? 'Use at most 3 decimal places.'
+                        : 'This product is counted in pieces, so the quantity must be a whole number.',
+                ]);
+            }
+
+            $quantity = (float) $validated['quantity'];
+            $unitLabel = $product->isLoose()
+                ? $product->unit
+                : ($quantity > 1 ? 'pkts' : 'pkt');
             $costRate = (float) $product->cost_rate;
             $sellingRate = (float) $product->selling_rate;
             $packetSize = (int) $product->packet_size;
@@ -151,7 +166,7 @@ class StockAdjustmentController extends Controller
 
             // If shop_use and user requested overhead expense creation
             if ($validated['type'] === 'shop_use' && !empty($validated['create_overhead_expense'])) {
-                $overheadDescription = 'Shop Use: ' . $product->name . ' (' . $quantity . ' ' . ($quantity > 1 ? 'pkts' : 'pkt') . ')';
+                $overheadDescription = 'Shop Use: ' . $product->name . ' (' . $quantity . ' ' . $unitLabel . ')';
                 if (!empty($validated['note'])) {
                     $overheadDescription .= ' - ' . $validated['note'];
                 }
@@ -180,6 +195,7 @@ class StockAdjustmentController extends Controller
                 'user_id' => $user->id,
                 'type' => $validated['type'],
                 'quantity' => $quantity,
+                'unit' => $product->unit,
                 'packet_size' => $packetSize,
                 'cost_rate' => $costRate,
                 'selling_rate' => $sellingRate,

@@ -2,7 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
+use App\Rules\QuantityForUnit;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateProductRequest extends FormRequest
 {
@@ -29,6 +33,42 @@ class UpdateProductRequest extends FormRequest
         ];
     }
 
+    private function product(): ?Product
+    {
+        $product = $this->route('product');
+
+        return $product instanceof Product ? $product : null;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        // Older clients don't send a unit: keep whatever the product already has.
+        if (! $this->filled('unit')) {
+            $this->merge(['unit' => $this->product()?->unit ?? Product::UNIT_PIECES]);
+        }
+
+        if (Product::unitIsLoose($this->input('unit'))) {
+            $this->merge(['packet_size' => 1]);
+        }
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $product = $this->product();
+                $ownsProduct = $product && (int) $product->dokan_id === (int) $this->user()->currentDokan()?->id;
+                if ($ownsProduct && $this->input('unit') !== $product->unit && $product->hasStockHistory()) {
+                    // Changing pcs -> kg would silently reinterpret past sales, orders and adjustments.
+                    $validator->errors()->add(
+                        'unit',
+                        'This product already has sales, orders or stock adjustments, so its unit can\'t be changed. Create a new product for the other unit.'
+                    );
+                }
+            },
+        ];
+    }
+
     public function rules(): array
     {
         return [
@@ -36,7 +76,8 @@ class UpdateProductRequest extends FormRequest
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'reorder_level' => 'required|integer|min:0',
-            'purchased_packets' => 'required|integer|min:0',
+            'unit' => ['required', Rule::in(array_keys(Product::UNITS))],
+            'purchased_packets' => ['required', 'numeric', 'min:0', new QuantityForUnit($this->input('unit'))],
             'packet_size' => 'required|integer|min:1',
             'cost_rate' => 'required|numeric|min:0',
             'selling_rate' => 'required|numeric|min:0',

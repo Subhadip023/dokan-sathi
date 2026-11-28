@@ -36,7 +36,8 @@ class UpdateSaleRequest extends FormRequest
                     return $query->where('dokan_id', $this->dokan_id);
                 }),
             ],
-            'qty' => 'required|integer|min:1',
+            // Whole-number vs decimal is checked per product unit in SaleController.
+            'qty' => 'required|numeric|min:0.001',
             'discount' => 'nullable|numeric|min:0',
             'dokan_id' => [
                 'required',

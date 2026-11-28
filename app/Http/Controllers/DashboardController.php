@@ -74,8 +74,10 @@ class DashboardController extends Controller
             $group = $dailyGrouped->get($dateStr, collect());
 
             $rev = $group->sum(fn($s) => $s->total_amount);
-            $pkts = $group->sum('qty');
-            $pcs = $group->sum(fn($s) => $s->qty * $s->packet_size);
+            // Packet/piece counts cover counted products only; loose (kg, litre) sales are in revenue.
+            $counted = $group->reject(fn($s) => Product::unitIsLoose($s->unit));
+            $pkts = $counted->sum('qty');
+            $pcs = $counted->sum(fn($s) => $s->qty * $s->packet_size);
             $profit = $isEmployee ? null : $group->sum(fn($s) => $s->profit);
 
             $last30Days[] = [
@@ -112,8 +114,10 @@ class DashboardController extends Controller
             $group = $monthlyGrouped->get($key, collect());
 
             $rev = $group->sum(fn($s) => $s->total_amount);
-            $pkts = $group->sum('qty');
-            $pcs = $group->sum(fn($s) => $s->qty * $s->packet_size);
+            // Packet/piece counts cover counted products only; loose (kg, litre) sales are in revenue.
+            $counted = $group->reject(fn($s) => Product::unitIsLoose($s->unit));
+            $pkts = $counted->sum('qty');
+            $pcs = $counted->sum(fn($s) => $s->qty * $s->packet_size);
             $profit = $isEmployee ? null : $group->sum(fn($s) => $s->profit);
 
             $last12Months[] = [

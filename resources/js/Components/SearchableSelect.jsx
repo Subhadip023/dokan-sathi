@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { createPortal } from 'react-dom';
 import { FaSearch, FaChevronDown, FaTimes, FaCheck, FaUser, FaStore, FaPhoneAlt, FaLayerGroup } from 'react-icons/fa';
+import { isLoose, formatQty, perUnit } from '@/lib/units';
 
 const SearchableSelect = forwardRef(function SearchableSelect({
     options = [],
@@ -296,9 +297,11 @@ const SearchableSelect = forwardRef(function SearchableSelect({
                         )}
                     </div>
                     <div className="text-right font-mono text-[11px] shrink-0">
-                        <span className="font-bold text-emerald-700 block">₹{opt.selling_rate}</span>
+                        <span className="font-bold text-emerald-700 block">₹{opt.selling_rate}{isLoose(opt.unit) && perUnit(opt.unit)}</span>
                         <span className="text-gray-400 block text-[10px]">
-                            Stock: {opt.purchased_packets} pkts ({opt.packet_size} pcs/pkt)
+                            {isLoose(opt.unit)
+                                ? `Stock: ${formatQty(opt.purchased_packets, opt.unit)} (loose)`
+                                : `Stock: ${formatQty(opt.purchased_packets, opt.unit)} (${opt.packet_size} pcs/pkt)`}
                         </span>
                     </div>
                 </div>

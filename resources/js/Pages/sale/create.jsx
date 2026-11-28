@@ -7,6 +7,7 @@ import SecondaryButton from '@/Components/SecondaryButton';
 import SearchableSelect from '@/Components/SearchableSelect';
 import sortSizes, { groupFamiliesTogether } from '@/lib/sortSizes';
 import { FaShoppingCart, FaArrowLeft, FaPlus, FaTrash, FaUser, FaCalendarAlt, FaRupeeSign, FaBoxes, FaReceipt, FaTag, FaKeyboard, FaTimes } from 'react-icons/fa';
+import { isLoose, qtyMin, qtyStep, parseQty, cleanQty, formatQty, perUnit } from '@/lib/units';
 
 const DISCOUNT_TYPE_PERCENTAGE = 1;
 const DISCOUNT_TYPE_FIXED = 2;
@@ -139,7 +140,8 @@ export default function CreateSale({ products, customers }) {
         const existingIdx = data.items.findIndex(item => String(item.product_id) === String(prodId));
         if (existingIdx >= 0) {
             const newItems = [...data.items];
-            newItems[existingIdx].qty = (parseInt(newItems[existingIdx].qty) || 0) + 1;
+            const existingProduct = products.find(p => String(p.id) === String(prodId));
+            newItems[existingIdx].qty = cleanQty(parseQty(newItems[existingIdx].qty, existingProduct?.unit) + 1);
             setData('items', newItems);
             toast.success('Product quantity increased');
         } else {
@@ -177,6 +179,7 @@ export default function CreateSale({ products, customers }) {
         let itemDiscountsSum = 0;
         let totalPackets = 0;
         let totalPieces = 0;
+        const looseTotals = {}; // e.g. { kg: 7.5 } — can't be added to packets
 
         const numItems = data.items.length;
         const overallOrderDiscount = parseFloat(data.order_discount) || 0;
@@ -184,7 +187,7 @@ export default function CreateSale({ products, customers }) {
 
         data.items.forEach(item => {
             const product = products.find(p => String(p.id) === String(item.product_id));
-            const qty = parseInt(item.qty) || 0;
+            const qty = parseQty(item.qty, product?.unit);
             const discount = parseFloat(item.discount) || 0;
             const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
                 ? parseFloat(item.rate)
@@ -194,8 +197,12 @@ export default function CreateSale({ products, customers }) {
                 const lineTotal = qty * rate;
                 subtotal += lineTotal;
                 itemDiscountsSum += discount;
-                totalPackets += qty;
-                totalPieces += qty * product.packet_size;
+                if (isLoose(product.unit)) {
+                    looseTotals[product.unit] = cleanQty((looseTotals[product.unit] || 0) + qty);
+                } else {
+                    totalPackets += qty;
+                    totalPieces += qty * product.packet_size;
+                }
             }
         });
 
@@ -210,7 +217,8 @@ export default function CreateSale({ products, customers }) {
             splitDiscountPerItem,
             grandTotal,
             totalPackets,
-            totalPieces
+            totalPieces,
+            looseTotals
         };
     }, [data.items, data.order_discount, products]);
 
@@ -246,7 +254,10 @@ export default function CreateSale({ products, customers }) {
             return;
         }
 
-        const invalidItem = data.items.find(item => !item.product_id || item.qty <= 0);
+        const invalidItem = data.items.find(item => {
+            const product = products.find(p => String(p.id) === String(item.product_id));
+            return !item.product_id || parseQty(item.qty, product?.unit) <= 0;
+        });
         if (invalidItem) {
             toast.error('Please select valid products and positive quantity for all items.');
             return;
@@ -258,7 +269,9 @@ export default function CreateSale({ products, customers }) {
             },
             onError: (err) => {
                 console.log(err);
-                toast.error('Failed to create sale invoice. Please check inputs.');
+                // Show the server's reason (e.g. "Soap is sold in pieces, so the quantity must be a whole number.").
+                const qtyError = Object.entries(err).find(([key]) => key.endsWith('.qty'))?.[1];
+                toast.error(qtyError || 'Failed to create sale invoice. Please check inputs.');
             }
         });
     };
@@ -425,13 +438,13 @@ export default function CreateSale({ products, customers }) {
                 <span className="text-[10px] font-semibold uppercase text-gray-400">Size</span>
                 {sizes.map((size) => {
                     const active = String(size.id) === String(itemProduct.id);
-                    const outOfStock = (parseInt(size.purchased_packets) || 0) <= 0;
+                    const outOfStock = (parseFloat(size.purchased_packets) || 0) <= 0;
                     return (
                         <button
                             key={size.id}
                             type="button"
                             onClick={() => !active && updateItemRow(idx, 'product_id', size.id)}
-                            title={`${size.name} · ₹${size.selling_rate} · stock ${size.purchased_packets} pkts`}
+                            title={`${size.name} · ₹${size.selling_rate}${isLoose(size.unit) ? perUnit(size.unit) : ''} · stock ${formatQty(size.purchased_packets, size.unit)}`}
                             className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
                                 active
                                     ? 'bg-indigo-600 text-white shadow-sm'
@@ -454,7 +467,7 @@ export default function CreateSale({ products, customers }) {
         const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
             ? parseFloat(item.rate)
             : defaultRate;
-        const qty = parseInt(item.qty) || 0;
+        const qty = parseQty(item.qty, itemProduct?.unit);
         const itemDisc = parseFloat(item.discount) || 0;
         const totalItemDisc = itemDisc + grandTotals.splitDiscountPerItem;
         const lineTotal = itemProduct ? Math.max(0, (qty * rate) - totalItemDisc) : 0;
@@ -670,8 +683,8 @@ export default function CreateSale({ products, customers }) {
                                                     <tr className="bg-gray-50 border-b border-gray-200 text-xs uppercase font-semibold text-gray-500">
                                                         <th className="py-2.5 px-3 w-10">#</th>
                                                         <th className="py-2.5 px-3 min-w-[220px]">Product & Description</th>
-                                                        <th className="py-2.5 px-3 w-28">Rate/Pkt</th>
-                                                        <th className="py-2.5 px-3 w-28">Packets Qty</th>
+                                                        <th className="py-2.5 px-3 w-28">Rate</th>
+                                                        <th className="py-2.5 px-3 w-28">Qty</th>
                                                         <th className="py-2.5 px-3 w-28">Item Disc (₹)</th>
                                                         <th className="py-2.5 px-3 w-32 text-right">Subtotal</th>
                                                         <th className="py-2.5 px-3 w-12 text-center"></th>
@@ -703,8 +716,8 @@ export default function CreateSale({ products, customers }) {
                                                                                 <div className="text-[11px] text-gray-400 italic">No description available</div>
                                                                             )}
                                                                             <div className="text-[10px] text-gray-500 font-mono pt-1 border-t border-gray-200 flex justify-between">
-                                                                                <span>{qty * itemProduct.packet_size} pcs total</span>
-                                                                                <span>Stock: {itemProduct.purchased_packets} pkts</span>
+                                                                                <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${itemProduct.selling_rate}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
+                                                                                <span>Stock: {formatQty(itemProduct.purchased_packets, itemProduct.unit)}</span>
                                                                             </div>
                                                                         </div>
                                                                     )}
@@ -728,12 +741,14 @@ export default function CreateSale({ products, customers }) {
                                                                 <td className="py-3 px-3">
                                                                     <input
                                                                         type="number"
-                                                                        min="1"
+                                                                        min={qtyMin(itemProduct?.unit)}
+                                                                        step={qtyStep(itemProduct?.unit)}
                                                                         className="w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono"
                                                                         value={item.qty}
                                                                         onChange={(e) => updateItemRow(idx, 'qty', e.target.value)}
                                                                         required
                                                                     />
+                                                                    <span className="mt-0.5 block text-[10px] text-gray-500">{isLoose(itemProduct?.unit) ? itemProduct.unit : 'packets'}</span>
                                                                 </td>
                                                                 <td className="py-3 px-3">
                                                                     <input
@@ -806,15 +821,15 @@ export default function CreateSale({ products, customers }) {
                                                                     <div className="text-[11px] italic leading-snug text-gray-600">{itemProduct.description}</div>
                                                                 )}
                                                                 <div className="mt-1 flex justify-between border-t border-gray-200 pt-1 font-mono text-[10px] text-gray-500">
-                                                                    <span>{qty * itemProduct.packet_size} pcs total</span>
-                                                                    <span>Stock: {itemProduct.purchased_packets} pkts</span>
+                                                                    <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${itemProduct.selling_rate}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
+                                                                    <span>Stock: {formatQty(itemProduct.purchased_packets, itemProduct.unit)}</span>
                                                                 </div>
                                                             </div>
                                                         )}
 
                                                         <div className="mt-3 grid grid-cols-3 gap-2">
                                                             <label className="block">
-                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Rate/Pkt</span>
+                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Rate{perUnit(itemProduct?.unit)}</span>
                                                                 <div className="relative">
                                                                     <span className="absolute inset-y-0 left-0 flex items-center pl-2 text-xs text-gray-400">₹</span>
                                                                     <input
@@ -830,11 +845,12 @@ export default function CreateSale({ products, customers }) {
                                                                 </div>
                                                             </label>
                                                             <label className="block">
-                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">Packets</span>
+                                                                <span className="mb-1 block text-[10px] font-semibold uppercase text-gray-500">{isLoose(itemProduct?.unit) ? `Qty (${itemProduct.unit})` : 'Packets'}</span>
                                                                 <input
                                                                     type="number"
-                                                                    inputMode="numeric"
-                                                                    min="1"
+                                                                    inputMode={isLoose(itemProduct?.unit) ? 'decimal' : 'numeric'}
+                                                                    min={qtyMin(itemProduct?.unit)}
+                                                                    step={qtyStep(itemProduct?.unit)}
                                                                     className="w-full rounded-md border-gray-300 px-2 text-xs font-mono shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                                                     value={item.qty}
                                                                     onChange={(e) => updateItemRow(idx, 'qty', e.target.value)}
@@ -913,6 +929,12 @@ export default function CreateSale({ products, customers }) {
                                         <span>Total Pieces</span>
                                         <span className="font-semibold text-gray-900">{grandTotals.totalPieces} pcs</span>
                                     </div>
+                                    {Object.entries(grandTotals.looseTotals).map(([unit, qty]) => (
+                                        <div key={unit} className="flex justify-between items-center">
+                                            <span>Total Loose ({unit})</span>
+                                            <span className="font-semibold text-gray-900">{formatQty(qty, unit)}</span>
+                                        </div>
+                                    ))}
                                     <div className="flex justify-between items-center pt-2 border-t border-gray-100">
                                         <span>Gross Subtotal</span>
                                         <span className="font-mono font-medium text-gray-900">₹{grandTotals.subtotal.toFixed(2)}</span>

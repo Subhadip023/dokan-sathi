@@ -16,6 +16,7 @@ import ProductImagesInput from '@/Components/ProductImagesInput';
 import BulkSizesModal from '@/Components/BulkSizesModal';
 import GroupProductsModal from '@/Components/GroupProductsModal';
 import ProductGallery, { ProductThumb } from '@/Components/ProductGallery';
+import { UNITS, isLoose, qtyStep, qtyMin, formatQty, perUnit } from '@/lib/units';
 const EMPTY_FORM_EXTRAS = {
     family_name: '',
     variant_label: '',
@@ -72,6 +73,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
         dokan_id: current_dokan?.id,
         name: '',
         description: '',
+        unit: 'pcs',
         purchased_packets: 1,
         packet_size: 1,
         cost_rate: '',
@@ -113,6 +115,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
             dokan_id: current_dokan?.id,
             name: '',
             description: '',
+            unit: 'pcs',
             purchased_packets: 1,
             packet_size: 1,
             cost_rate: '',
@@ -141,6 +144,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
             dokan_id: current_dokan?.id,
             name: familyName,
             description: product.description || '',
+            unit: product.unit || 'pcs',
             purchased_packets: 0,
             packet_size: product.packet_size ?? 1,
             cost_rate: product.cost_rate ?? '',
@@ -187,6 +191,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
             id: product.id,
             name: product.name,
             description: product.description || '',
+            unit: product.unit || 'pcs',
             purchased_packets: product.purchased_packets ?? '',
             packet_size: product.packet_size ?? 1,
             cost_rate: product.cost_rate ?? '',
@@ -370,31 +375,63 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                             addClass={'w-full'}
                         />
 
+                        <div className="w-full">
+                            <label htmlFor="unit" className="block text-sm font-medium text-gray-700 mb-1">Sold as</label>
+                            <select
+                                id="unit"
+                                value={data.unit}
+                                onChange={(e) => setData((d) => ({
+                                    ...d,
+                                    unit: e.target.value,
+                                    // Loose goods have no packets: stock and rates are per kg/litre.
+                                    packet_size: isLoose(e.target.value) ? 1 : d.packet_size,
+                                }))}
+                                className={`block w-full rounded-md shadow-sm sm:text-sm ${errors.unit ? 'border-red-500' : 'border-gray-300'} focus:border-indigo-500 focus:ring-indigo-200`}
+                            >
+                                {Object.entries(UNITS).map(([value, label]) => (
+                                    <option key={value} value={value}>
+                                        {value === 'pcs' ? `${label} (counted)` : `${label} (loose, by weight/volume)`}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.unit ? (
+                                <p className="mt-1 text-xs text-red-600 font-medium">{errors.unit}</p>
+                            ) : isLoose(data.unit) && (
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Stock, rates and sales are all per {data.unit}. You can sell part quantities like 2.5 {data.unit}.
+                                </p>
+                            )}
+                        </div>
+
                         <Input
-                            label="Purchased Packets"
+                            label={isLoose(data.unit) ? `Stock in hand (${data.unit})` : 'Purchased Packets'}
                             name="purchased_packets"
                             id="purchased_packets"
                             type="number"
+                            min="0"
+                            step={qtyStep(data.unit)}
                             value={data.purchased_packets}
                             onChange={(e) => setData('purchased_packets', e.target.value)}
                             error={errors.purchased_packets}
-                            addClass={'w-full md:w-1/2 md:pr-2'}
+                            addClass={isLoose(data.unit) ? 'w-full' : 'w-full md:w-1/2 md:pr-2'}
                         />
 
-                        <Input
-                            label="Packet Size"
-                            name="packet_size"
-                            id="packet_size"
-                            type="number"
-                            value={data.packet_size}
-                            onChange={(e) => setData('packet_size', e.target.value)}
-                            error={errors.packet_size}
-                            addClass={'w-full md:w-1/2 md:pl-2'}
-                        />
+                        {!isLoose(data.unit) && (
+                            <Input
+                                label="Packet Size"
+                                name="packet_size"
+                                id="packet_size"
+                                type="number"
+                                value={data.packet_size}
+                                onChange={(e) => setData('packet_size', e.target.value)}
+                                error={errors.packet_size}
+                                addClass={'w-full md:w-1/2 md:pl-2'}
+                            />
+                        )}
 
                         {isOwner && (
                             <Input
-                                label="Cost Rate (₹)"
+                                label={`Cost Rate (₹${perUnit(data.unit)})`}
                                 name="cost_rate"
                                 id="cost_rate"
                                 type="number"
@@ -407,7 +444,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                         )}
 
                         <Input
-                            label="Selling Rate (₹)"
+                            label={`Selling Rate (₹${perUnit(data.unit)})`}
                             name="selling_rate"
                             id="selling_rate"
                             type="number"
@@ -419,7 +456,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                         />
 
                         <Input
-                            label="Reorder Level"
+                            label={isLoose(data.unit) ? `Reorder Level (${data.unit})` : 'Reorder Level'}
                             name="reorder_level"
                             id="reorder_level"
                             type="number"
@@ -558,20 +595,20 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                 )}
                                                             </div>
                                                             <div className="text-right text-sm shrink-0 pl-2">
-                                                                <span className="text-emerald-700 font-bold block text-xs">Selling: ₹{product.selling_rate}</span>
+                                                                <span className="text-emerald-700 font-bold block text-xs">Selling: ₹{product.selling_rate}{isLoose(product.unit) && perUnit(product.unit)}</span>
                                                                 {isOwner && product.cost_rate !== undefined && product.cost_rate !== null && (
-                                                                    <span className="text-gray-500 block text-xs">Cost: ₹{product.cost_rate}</span>
+                                                                    <span className="text-gray-500 block text-xs">Cost: ₹{product.cost_rate}{isLoose(product.unit) && perUnit(product.unit)}</span>
                                                                 )}
                                                             </div>
                                                         </div>
                                                         
                                                         <div className="flex justify-between items-center mb-3">
                                                             <div className="flex flex-col">
-                                                                <span className="text-xs text-gray-500">Packets</span>
+                                                                <span className="text-xs text-gray-500">{isLoose(product.unit) ? `Stock (${product.unit})` : 'Packets'}</span>
                                                                 <QuantityTicker product={product} />
                                                             </div>
                                                             <div className="flex flex-col items-end text-xs">
-                                                                <span className="text-gray-500">Packet Size: <strong>{product.packet_size}</strong></span>
+                                                                <span className="text-gray-500">{isLoose(product.unit) ? <>Sold loose, per <strong>{product.unit}</strong></> : <>Packet Size: <strong>{product.packet_size}</strong></>}</span>
                                                                 <span className="text-gray-500">Reorder: <strong>{product.reorder_level}</strong></span>
                                                             </div>
                                                         </div>
@@ -655,9 +692,9 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                 <td className="px-4 py-3">
                                                                     <QuantityTicker product={product} />
                                                                 </td>
-                                                                <td className="px-4 py-3">{product.packet_size}</td>
-                                                                {isOwner && <td className="px-4 py-3">₹{product.cost_rate}</td>}
-                                                                <td className="px-4 py-3 font-bold text-emerald-700">₹{product.selling_rate}</td>
+                                                                <td className="px-4 py-3">{isLoose(product.unit) ? <span className="text-xs text-gray-500">Loose ({product.unit})</span> : product.packet_size}</td>
+                                                                {isOwner && <td className="px-4 py-3">₹{product.cost_rate}{isLoose(product.unit) && <span className="text-xs text-gray-500">{perUnit(product.unit)}</span>}</td>}
+                                                                <td className="px-4 py-3 font-bold text-emerald-700">₹{product.selling_rate}{isLoose(product.unit) && <span className="text-xs font-normal text-gray-500">{perUnit(product.unit)}</span>}</td>
                                                                 <td className="px-4 py-3">{product.reorder_level}</td>
                                                                 <td className="px-4 py-3 flex items-center justify-center gap-x-2">
                                                                     <button
@@ -689,6 +726,9 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                 <td colSpan="2" className="px-4 py-3.5 text-right uppercase text-xs tracking-wider text-gray-700">Total Stock & Valuation:</td>
                                                                 <td className="px-4 py-3.5 text-indigo-700 font-mono">
                                                                     {summary.totalPackets} pkts <span className="text-xs text-gray-500 font-normal">({summary.totalPieces} pcs)</span>
+                                                                    {Object.entries(summary.looseStock || {}).map(([unit, qty]) => (
+                                                                        <span key={unit} className="block text-xs">+ {formatQty(qty, unit)} loose</span>
+                                                                    ))}
                                                                 </td>
                                                                 <td className="px-4 py-3.5 text-gray-400 font-mono text-xs">-</td>
                                                                 {isOwner && summary.totalCostValuation !== null && summary.totalCostValuation !== undefined ? (
@@ -730,7 +770,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                 </h3>
                                 {targetProduct && (
                                     <p className="text-xs text-gray-500">
-                                        Product: <strong className="text-gray-800">{targetProduct.name}</strong> (In Stock: {targetProduct.purchased_packets} pkts)
+                                        Product: <strong className="text-gray-800">{targetProduct.name}</strong> (In Stock: {formatQty(targetProduct.purchased_packets, targetProduct.unit)})
                                     </p>
                                 )}
                             </div>
@@ -771,16 +811,18 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                         <div className="grid grid-cols-2 gap-3">
                             <div>
                                 <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1">
-                                    Quantity (Packets)
+                                    Quantity ({isLoose(targetProduct?.unit) ? targetProduct.unit : 'Packets'})
                                 </label>
                                 <input
                                     type="number"
-                                    min="1"
+                                    min={qtyMin(targetProduct?.unit)}
+                                    step={qtyStep(targetProduct?.unit)}
                                     value={adjustData.quantity}
                                     onChange={(e) => setAdjustData('quantity', e.target.value)}
                                     className="w-full text-sm py-2 px-3 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
                                     required
                                 />
+                                {adjustErrors.quantity && <p className="mt-1 text-xs text-red-600">{adjustErrors.quantity}</p>}
                             </div>
 
                             <div>

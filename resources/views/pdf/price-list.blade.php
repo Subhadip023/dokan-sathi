@@ -205,10 +205,14 @@
                             @endif
                         </td>
                         <td style="text-align: center;">
-                            <span class="packet-tag">{{ $product->packet_size }} pcs / packet</span>
+                            @if($product->isLoose())
+                                <span class="packet-tag">Loose, per {{ $product->unit }}</span>
+                            @else
+                                <span class="packet-tag">{{ $product->packet_size }} pcs / packet</span>
+                            @endif
                         </td>
                         <td class="price">
-                            &#8377; {{ number_format($product->selling_rate, 2) }}
+                            &#8377; {{ number_format($product->selling_rate, 2) }}@if($product->isLoose()) / {{ $product->unit }}@endif
                         </td>
                     </tr>
                 @endforeach

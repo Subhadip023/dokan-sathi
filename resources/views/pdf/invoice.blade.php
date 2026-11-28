@@ -380,8 +380,12 @@
               @endif
             </td>
             <td class="text-center">
-              <strong>{{ $sale->qty }}</strong> pkt{{ $sale->qty > 1 ? 's' : '' }}
-              <div class="product-sub">({{ $sale->qty * $sale->packet_size }} pcs)</div>
+              @if(\App\Models\Product::unitIsLoose($sale->unit))
+                <strong>{{ $sale->qty }}</strong> {{ $sale->unit }}
+              @else
+                <strong>{{ $sale->qty }}</strong> pkt{{ $sale->qty > 1 ? 's' : '' }}
+                <div class="product-sub">({{ $sale->qty * $sale->packet_size }} pcs)</div>
+              @endif
             </td>
             <td class="text-right">&#8377; {{ number_format($sale->rate, 2) }}</td>
             <td class="text-right">&#8377; {{ number_format($sale->qty * $sale->rate, 2) }}</td>

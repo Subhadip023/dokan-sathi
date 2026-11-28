@@ -20,6 +20,7 @@ class Sale extends Model
         'customer_id',
         'product_id',
         'qty',
+        'unit',
         'packet_size',
         'rate',
         'cost_rate',
@@ -27,6 +28,15 @@ class Sale extends Model
         'payment_status',
         'paid_amount',
         'due_amount',
+    ];
+
+    protected $attributes = [
+        'unit' => Product::UNIT_PIECES,
+    ];
+
+    // qty is DECIMAL so loose items (e.g. 2.5 kg) can be sold; cast so whole numbers stay 5, not "5.000".
+    protected $casts = [
+        'qty' => 'float',
     ];
 
     public function dokan()
@@ -44,7 +54,7 @@ class Sale extends Model
         return $this->belongsTo(Product::class, 'product_id');
     }
 
-    // qty is stored in PACKETS. rate & cost_rate are price PER PACKET.
+    // qty is stored in PACKETS (or in kg/litre/... for loose units). rate & cost_rate are price PER PACKET / PER UNIT.
     // total_amount = (packets * rate_per_packet) - discount
     public function getTotalAmountAttribute(): float
     {
@@ -60,9 +70,9 @@ class Sale extends Model
         return round($revenue - $cost, 2);
     }
 
-    // Pieces equivalent (for display)
-    public function getTotalPiecesAttribute(): int
+    // Pieces equivalent (for display). Loose units have no pieces, so this is the quantity itself.
+    public function getTotalPiecesAttribute(): float
     {
-        return $this->qty * $this->packet_size;
+        return Product::unitIsLoose($this->unit) ? $this->qty : $this->qty * $this->packet_size;
     }
 }

@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { FaChartLine, FaRupeeSign, FaCalendarAlt, FaPrint, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaTags, FaCalculator } from 'react-icons/fa';
+import { isLoose, formatQty } from '@/lib/units';
 
 export default function PnLReport({ filters, summary, productPerformance, overheadCosts, stockLosses = [] }) {
     const [startDate, setStartDate] = useState(filters.start_date);
@@ -270,12 +271,12 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                                             </td>
                                             <td className="py-3 px-4 text-center font-mono text-xs text-gray-700">
                                                 <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-800">
-                                                    {p.packet_size} pcs
+                                                    {isLoose(p.unit) ? `Loose (${p.unit})` : `${p.packet_size} pcs`}
                                                 </span>
                                             </td>
                                             <td className="py-3 px-4 text-right font-mono text-gray-800">
-                                                <div>{p.packets_sold} pkts</div>
-                                                {p.packet_size > 1 && (
+                                                <div>{formatQty(p.packets_sold, p.unit)}</div>
+                                                {!isLoose(p.unit) && p.packet_size > 1 && (
                                                     <div className="text-[11px] text-gray-400 font-normal">
                                                         ({p.total_pieces || (p.packets_sold * p.packet_size)} pcs)
                                                     </div>
@@ -297,7 +298,9 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                                         <td colSpan="2" className="py-3.5 px-4 text-right uppercase tracking-wider">Total:</td>
                                         <td className="py-3.5 px-4 text-center font-mono text-gray-400">-</td>
                                         <td className="py-3.5 px-4 text-right font-mono text-gray-900">
-                                            {productPerformance.reduce((sum, p) => sum + (p.packets_sold || 0), 0)} pkts
+                                            {productPerformance.filter((p) => !isLoose(p.unit)).reduce((sum, p) => sum + (p.packets_sold || 0), 0)} pkts
+                                            {Object.entries(productPerformance.filter((p) => isLoose(p.unit)).reduce((acc, p) => ({ ...acc, [p.unit]: (acc[p.unit] || 0) + p.packets_sold }), {}))
+                                                .map(([unit, qty]) => <span key={unit} className="block text-xs">+ {formatQty(qty, unit)}</span>)}
                                         </td>
                                         <td className="py-3.5 px-4 text-right font-mono text-emerald-700">₹{summary.totalRevenue.toLocaleString()}</td>
                                         <td className="py-3.5 px-4 text-right font-mono text-gray-600">₹{summary.totalCogs.toLocaleString()}</td>

@@ -30,7 +30,8 @@ class StoreOrderRequest extends FormRequest
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'nullable|exists:products,id',
             'items.*.product_name' => 'required|string|max:255',
-            'items.*.quantity' => 'required|integer|min:1',
+            // Whole-number vs decimal is checked per product unit in OrderController.
+            'items.*.quantity' => 'required|numeric|min:0.001',
             'items.*.unit_cost' => 'required|numeric|min:0',
             'items.*.selling_rate' => 'nullable|numeric|min:0',
             'items.*.packet_size' => 'nullable|integer|min:1',

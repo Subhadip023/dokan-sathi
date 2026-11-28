@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import sortSizes from '@/lib/sortSizes';
 import ProductGallery, { ProductThumb, productImages } from '@/Components/ProductGallery';
 import { FaPrint, FaBoxes, FaStore, FaMapMarkerAlt, FaPhoneAlt, FaEnvelope, FaUser, FaSignInAlt, FaCheckCircle, FaFilePdf, FaCalendarAlt } from 'react-icons/fa';
+import { isLoose, perUnit } from '@/lib/units';
 
 export default function PriceList({ products, dokan: pageDokan }) {
     const { user, current_dokan } = usePage().props.auth || {};
@@ -196,11 +197,11 @@ export default function PriceList({ products, dokan: pageDokan }) {
                                                         ) : (
                                                             <span className="text-[10px] uppercase font-bold text-gray-400 block">Packet Size</span>
                                                         )}
-                                                        <span className="text-xs font-semibold text-gray-600 font-mono">{p.packet_size} pcs / pkt</span>
+                                                        <span className="text-xs font-semibold text-gray-600 font-mono">{isLoose(p.unit) ? `Loose, per ${p.unit}` : `${p.packet_size} pcs / pkt`}</span>
                                                     </div>
                                                     <div className="text-right">
                                                         {!g.isFamily && <span className="text-[10px] uppercase font-bold text-emerald-800 block">Selling Rate</span>}
-                                                        <span className={`${g.isFamily ? 'text-lg' : 'text-xl'} font-extrabold text-emerald-700 font-mono`}>₹{p.selling_rate}</span>
+                                                        <span className={`${g.isFamily ? 'text-lg' : 'text-xl'} font-extrabold text-emerald-700 font-mono`}>₹{p.selling_rate}{isLoose(p.unit) && <span className="text-xs font-semibold">{perUnit(p.unit)}</span>}</span>
                                                     </div>
                                                 </div>
                                             ))}
@@ -246,11 +247,11 @@ export default function PriceList({ products, dokan: pageDokan }) {
                                                     <>
                                                         <td className="py-4 px-5 text-center font-mono font-semibold text-gray-700">
                                                             <span className="inline-block bg-gray-100 print:bg-none px-3 py-1 rounded-md text-xs border border-gray-200 print:border-none">
-                                                                {g.items[0].packet_size} pcs / packet
+                                                                {isLoose(g.items[0].unit) ? `Loose, per ${g.items[0].unit}` : `${g.items[0].packet_size} pcs / packet`}
                                                             </span>
                                                         </td>
                                                         <td className="py-4 px-5 text-right font-mono font-extrabold text-emerald-700 text-xl print:text-black">
-                                                            ₹{g.items[0].selling_rate}
+                                                            ₹{g.items[0].selling_rate}{isLoose(g.items[0].unit) && <span className="text-sm">{perUnit(g.items[0].unit)}</span>}
                                                         </td>
                                                     </>
                                                 )}
@@ -265,10 +266,10 @@ export default function PriceList({ products, dokan: pageDokan }) {
                                                         </span>
                                                     </td>
                                                     <td className="py-2.5 px-5 text-center font-mono text-xs font-semibold text-gray-600">
-                                                        {p.packet_size} pcs / packet
+                                                        {isLoose(p.unit) ? `Loose, per ${p.unit}` : `${p.packet_size} pcs / packet`}
                                                     </td>
                                                     <td className="py-2.5 px-5 text-right font-mono font-extrabold text-emerald-700 text-lg print:text-black">
-                                                        ₹{p.selling_rate}
+                                                        ₹{p.selling_rate}{isLoose(p.unit) && <span className="text-sm">{perUnit(p.unit)}</span>}
                                                     </td>
                                                 </tr>
                                             ))}

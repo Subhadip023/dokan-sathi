@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -61,7 +62,7 @@ class OrderController extends Controller
 
         $suppliers = Supplier::where('dokan_id', $dokanId)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokanId)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/index', [
             'orders' => $orders,
@@ -88,7 +89,7 @@ class OrderController extends Controller
 
         $suppliers = Supplier::where('dokan_id', $dokanId)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokanId)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokanId)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokanId)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'suppliers' => $suppliers,
@@ -129,8 +130,9 @@ class OrderController extends Controller
                 'edited_by' => $user->id,
             ]);
 
-            foreach ($validated['items'] as $itemData) {
+            foreach ($validated['items'] as $index => $itemData) {
                 $itemTotalCost = $itemData['quantity'] * $itemData['unit_cost'];
+                $unit = Product::UNIT_PIECES; // products created from an order are counted in pieces
                 $productName = trim($itemData['product_name']);
                 $productId = $itemData['product_id'] ?? null;
                 $unitCost = (float) $itemData['unit_cost'];
@@ -148,10 +150,11 @@ class OrderController extends Controller
 
                     if ($existingProduct) {
                         $productId = $existingProduct->id;
+                        $unit = $existingProduct->unit;
                         $existingProduct->update([
                             'cost_rate' => $unitCost,
                             'selling_rate' => $sellingRate,
-                            'packet_size' => $packetSize,
+                            'packet_size' => $existingProduct->isLoose() ? 1 : $packetSize,
                             'description' => $description ?? $existingProduct->description,
                         ]);
                     } else {
@@ -170,13 +173,27 @@ class OrderController extends Controller
                     }
                 } elseif ($productId) {
                     // Update existing catalog product parameters
-                    Product::where('id', $productId)
+                    $linkedProduct = Product::where('id', $productId)
                         ->where('dokan_id', $dokanId)
-                        ->update([
+                        ->first();
+                    if ($linkedProduct) {
+                        $unit = $linkedProduct->unit;
+                        $linkedProduct->update([
                             'cost_rate' => $unitCost,
                             'selling_rate' => $sellingRate,
-                            'packet_size' => $packetSize,
+                            // Loose goods (kg, litre, ...) are always stocked per unit.
+                            'packet_size' => $linkedProduct->isLoose() ? 1 : $packetSize,
                         ]);
+                    }
+                }
+
+                // Pieces must be whole numbers; loose units allow up to 3 decimals.
+                if (! Product::isValidQuantityFor($unit, $itemData['quantity'])) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => Product::unitIsLoose($unit)
+                            ? "{$productName}: use at most 3 decimal places."
+                            : "{$productName} is counted in pieces, so the quantity must be a whole number.",
+                    ]);
                 }
 
                 OrderItem::create([
@@ -184,6 +201,7 @@ class OrderController extends Controller
                     'product_id' => $productId,
                     'product_name' => $productName,
                     'quantity' => $itemData['quantity'],
+                    'unit' => $unit,
                     'unit_cost' => $unitCost,
                     'total_cost' => round($itemTotalCost, 2),
                 ]);
@@ -213,7 +231,7 @@ class OrderController extends Controller
         $order->load(['items.product', 'supplier', 'customer']);
         $suppliers = Supplier::where('dokan_id', $dokan->id)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokan->id)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokan->id)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokan->id)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'order' => $order,
@@ -268,8 +286,9 @@ class OrderController extends Controller
                 'edited_by' => $request->user()->id,
             ]);
 
-            foreach ($validated['items'] as $itemData) {
+            foreach ($validated['items'] as $index => $itemData) {
                 $itemTotalCost = $itemData['quantity'] * $itemData['unit_cost'];
+                $unit = Product::UNIT_PIECES; // products created from an order are counted in pieces
                 $productName = trim($itemData['product_name']);
                 $productId = $itemData['product_id'] ?? null;
                 $unitCost = (float) $itemData['unit_cost'];
@@ -287,10 +306,11 @@ class OrderController extends Controller
 
                     if ($existingProduct) {
                         $productId = $existingProduct->id;
+                        $unit = $existingProduct->unit;
                         $existingProduct->update([
                             'cost_rate' => $unitCost,
                             'selling_rate' => $sellingRate,
-                            'packet_size' => $packetSize,
+                            'packet_size' => $existingProduct->isLoose() ? 1 : $packetSize,
                             'description' => $description ?? $existingProduct->description,
                         ]);
                     } else {
@@ -307,13 +327,28 @@ class OrderController extends Controller
                         $productId = $newProduct->id;
                     }
                 } elseif ($productId) {
-                    Product::where('id', $productId)
+                    // Update existing catalog product parameters
+                    $linkedProduct = Product::where('id', $productId)
                         ->where('dokan_id', $dokan->id)
-                        ->update([
+                        ->first();
+                    if ($linkedProduct) {
+                        $unit = $linkedProduct->unit;
+                        $linkedProduct->update([
                             'cost_rate' => $unitCost,
                             'selling_rate' => $sellingRate,
-                            'packet_size' => $packetSize,
+                            // Loose goods (kg, litre, ...) are always stocked per unit.
+                            'packet_size' => $linkedProduct->isLoose() ? 1 : $packetSize,
                         ]);
+                    }
+                }
+
+                // Pieces must be whole numbers; loose units allow up to 3 decimals.
+                if (! Product::isValidQuantityFor($unit, $itemData['quantity'])) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => Product::unitIsLoose($unit)
+                            ? "{$productName}: use at most 3 decimal places."
+                            : "{$productName} is counted in pieces, so the quantity must be a whole number.",
+                    ]);
                 }
 
                 OrderItem::create([
@@ -321,6 +356,7 @@ class OrderController extends Controller
                     'product_id' => $productId,
                     'product_name' => $productName,
                     'quantity' => $itemData['quantity'],
+                    'unit' => $unit,
                     'unit_cost' => $unitCost,
                     'total_cost' => round($itemTotalCost, 2),
                 ]);

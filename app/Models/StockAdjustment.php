@@ -15,6 +15,7 @@ class StockAdjustment extends Model
         'user_id',
         'type',
         'quantity',
+        'unit',
         'packet_size',
         'cost_rate',
         'selling_rate',
@@ -24,9 +25,13 @@ class StockAdjustment extends Model
         'overhead_cost_id',
     ];
 
+    protected $attributes = [
+        'unit' => Product::UNIT_PIECES,
+    ];
+
     protected $casts = [
         'adjustment_date' => 'date',
-        'quantity' => 'integer',
+        'quantity' => 'float',
         'packet_size' => 'integer',
         'cost_rate' => 'float',
         'selling_rate' => 'float',

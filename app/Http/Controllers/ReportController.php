@@ -79,6 +79,7 @@ class ReportController extends Controller
                 'product_description' => $productDesc,
                 'description' => $productDesc,
                 'packet_size' => $packetSize,
+                'unit' => $first->unit ?? 'pcs',
                 'packets_sold' => $packetsSold,
                 'total_pieces' => $totalPieces,
                 'revenue' => round($revenue, 2),

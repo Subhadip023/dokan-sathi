@@ -10,6 +10,7 @@ import Pagination from '@/Components/Pagination';
 import { FaShoppingCart, FaCalendarAlt, FaUser, FaBoxOpen, FaChartLine, FaRupeeSign, FaPlus, FaEye, FaChevronDown, FaChevronUp, FaReceipt, FaMoneyBillWave, FaEdit, FaCalendarWeek, FaTimes } from 'react-icons/fa';
 import { MdDeleteOutline } from 'react-icons/md';
 import debounce from 'lodash/debounce';
+import { isLoose, formatQty, perUnit } from '@/lib/units';
 
 export default function SaleIndex({ invoices, summary, products, customers, filters, isDueOnly = false }) {
     const current_dokan = usePage().props.auth.current_dokan;
@@ -300,8 +301,8 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                         <tr key={idx} className="hover:bg-gray-50">
                                             <td className="py-2.5 px-3 font-mono text-gray-400">{idx + 1}</td>
                                             <td className="py-2.5 px-3 font-bold text-gray-900"><InvoiceItemName item={item} /></td>
-                                            <td className="py-2.5 px-3 text-center font-mono font-semibold">{item.qty} pkt</td>
-                                            <td className="py-2.5 px-3 text-center font-mono text-gray-600">{item.qty * item.packet_size} pcs</td>
+                                            <td className="py-2.5 px-3 text-center font-mono font-semibold">{isLoose(item.unit) ? formatQty(item.qty, item.unit) : `${item.qty} pkt`}</td>
+                                            <td className="py-2.5 px-3 text-center font-mono text-gray-600">{isLoose(item.unit) ? '—' : `${item.qty * item.packet_size} pcs`}</td>
                                             <td className="py-2.5 px-3 text-right font-mono">₹{item.rate}</td>
                                             <td className="py-2.5 px-3 text-right font-mono text-amber-600">₹{item.discount}</td>
                                             <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">₹{item.total_amount}</td>
@@ -666,7 +667,7 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                                                         {inv.items_count} item{inv.items_count > 1 ? 's' : ''}
                                                                     </span>
                                                                     <span className="text-xs text-gray-600 truncate max-w-xs">
-                                                                        {inv.items.map(i => `${i.product_name} (${i.qty} pkt)`).join(', ')}
+                                                                        {inv.items.map(i => `${i.product_name} (${isLoose(i.unit) ? formatQty(i.qty, i.unit) : `${i.qty} pkt`})`).join(', ')}
                                                                     </span>
                                                                 </div>
                                                             </td>
@@ -737,8 +738,8 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                                                                         <InvoiceItemName item={item} />
                                                                                     </span>
                                                                                     <div className="flex items-center space-x-4 font-mono">
-                                                                                        <span className="text-gray-600">{item.qty} pkt ({item.qty * item.packet_size} pcs)</span>
-                                                                                        <span className="text-gray-500">@ ₹{item.rate}/pkt</span>
+                                                                                        <span className="text-gray-600">{isLoose(item.unit) ? formatQty(item.qty, item.unit) : `${item.qty} pkt (${item.qty * item.packet_size} pcs)`}</span>
+                                                                                        <span className="text-gray-500">@ ₹{item.rate}{perUnit(item.unit)}</span>
                                                                                         {item.discount > 0 && (
                                                                                             <span className="text-amber-600">-₹{item.discount} disc</span>
                                                                                         )}
