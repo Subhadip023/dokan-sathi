@@ -23,6 +23,8 @@ class Sale extends Model
         'unit',
         'packet_size',
         'rate',
+        'list_rate',
+        'price_discount_label',
         'cost_rate',
         'discount',
         'payment_status',
@@ -68,6 +70,33 @@ class Sale extends Model
         $revenue = ($this->qty * $this->rate) - $this->discount;
         $cost    = $this->qty * $this->cost_rate;
         return round($revenue - $cost, 2);
+    }
+
+    /**
+     * Per-unit amount the customer got below the list price (customer-group or special price).
+     * 0 for sales recorded before list prices were stored, and when the rate is at/above list.
+     */
+    public function getPriceDiscountPerUnitAttribute(): float
+    {
+        if ($this->list_rate === null) {
+            return 0.0;
+        }
+
+        $diff = round((float) $this->list_rate - (float) $this->rate, 2);
+
+        return $diff > 0 ? $diff : 0.0;
+    }
+
+    /** Line total of that price discount. Shown on invoices; already included in `rate`. */
+    public function getPriceDiscountAttribute(): float
+    {
+        return round($this->qty * $this->price_discount_per_unit, 2);
+    }
+
+    /** Rate to print on the invoice: the list price when a price discount is shown separately. */
+    public function getDisplayRateAttribute(): float
+    {
+        return $this->price_discount_per_unit > 0 ? (float) $this->list_rate : (float) $this->rate;
     }
 
     // Pieces equivalent (for display). Loose units have no pieces, so this is the quantity itself.
