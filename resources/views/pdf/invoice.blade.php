@@ -213,8 +213,14 @@
 <body>
 
 @php
-    $grossSubtotal = $sales->sum(fn($s) => $s->qty * $s->rate);
+    // Lines show the list price; customer-group / special-price discounts get their own rows.
+    // Sales recorded before list prices were stored have no price discount and print as before.
+    $grossSubtotal = $sales->sum(fn($s) => $s->qty * $s->display_rate);
+    $priceDiscounts = $sales->filter(fn($s) => $s->price_discount > 0)
+        ->groupBy(fn($s) => $s->price_discount_label ?: 'Special price discount')
+        ->map(fn($group) => round($group->sum('price_discount'), 2));
     $totalDiscount = $sales->sum('discount');
+    $totalSaved = $priceDiscounts->sum() + $totalDiscount;
     $grandTotal = $sales->sum('total_amount');
     $customer = $firstSale->customer;
     $activeLicenses = $dokan->licenses ? $dokan->licenses->where('is_active', true) : collect();
@@ -387,8 +393,13 @@
                 <div class="product-sub">({{ $sale->qty * $sale->packet_size }} pcs)</div>
               @endif
             </td>
-            <td class="text-right">&#8377; {{ number_format($sale->rate, 2) }}</td>
-            <td class="text-right">&#8377; {{ number_format($sale->qty * $sale->rate, 2) }}</td>
+            <td class="text-right">
+              &#8377; {{ number_format($sale->display_rate, 2) }}
+              @if($sale->price_discount > 0)
+                <div class="product-sub" style="color: #d97706; white-space: nowrap;">You pay &#8377;&nbsp;{{ number_format($sale->rate, 2) }}</div>
+              @endif
+            </td>
+            <td class="text-right">&#8377; {{ number_format($sale->qty * $sale->display_rate, 2) }}</td>
           </tr>
         @endforeach
 
@@ -398,6 +409,15 @@
           <td class="text-right" style="font-weight: bold; color: #475569;">Sub Total:</td>
           <td class="text-right" style="font-weight: bold;">&#8377; {{ number_format($grossSubtotal, 2) }}</td>
         </tr>
+
+        <!-- Customer-group / special price discounts -->
+        @foreach($priceDiscounts as $label => $amount)
+          <tr class="calc-row">
+            <td colspan="2" style="border: none;"></td>
+            <td colspan="2" class="text-right" style="font-weight: bold; color: #d97706;">{{ $label }}:</td>
+            <td class="text-right" style="font-weight: bold; color: #d97706;">- &#8377; {{ number_format($amount, 2) }}</td>
+          </tr>
+        @endforeach
 
         <!-- Discount -->
         @if($totalDiscount > 0)
@@ -414,6 +434,13 @@
           <td class="text-right">Grand Total:</td>
           <td class="text-right">&#8377; {{ number_format($grandTotal, 2) }}</td>
         </tr>
+
+        @if($totalSaved > 0)
+          <tr class="calc-row">
+            <td colspan="2" style="border: none;"></td>
+            <td colspan="3" class="text-right" style="font-weight: bold; color: #059669;">You saved &#8377; {{ number_format($totalSaved, 2) }} on this invoice</td>
+          </tr>
+        @endif
       </tbody>
     </table>
 

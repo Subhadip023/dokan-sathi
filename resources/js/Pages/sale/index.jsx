@@ -303,8 +303,20 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                             <td className="py-2.5 px-3 font-bold text-gray-900"><InvoiceItemName item={item} /></td>
                                             <td className="py-2.5 px-3 text-center font-mono font-semibold">{isLoose(item.unit) ? formatQty(item.qty, item.unit) : `${item.qty} pkt`}</td>
                                             <td className="py-2.5 px-3 text-center font-mono text-gray-600">{isLoose(item.unit) ? '—' : `${item.qty * item.packet_size} pcs`}</td>
-                                            <td className="py-2.5 px-3 text-right font-mono">₹{item.rate}</td>
-                                            <td className="py-2.5 px-3 text-right font-mono text-amber-600">₹{item.discount}</td>
+                                            <td className="py-2.5 px-3 text-right font-mono">
+                                                {item.price_discount > 0 ? (
+                                                    <>
+                                                        <span className="block text-xs text-gray-400 line-through">₹{item.list_rate}</span>
+                                                        ₹{item.rate}
+                                                    </>
+                                                ) : `₹${item.rate}`}
+                                            </td>
+                                            <td className="py-2.5 px-3 text-right font-mono text-amber-600">
+                                                ₹{(Number(item.discount) + Number(item.price_discount || 0)).toFixed(2)}
+                                                {item.price_discount > 0 && (
+                                                    <span className="block font-sans text-[10px] text-gray-500">{item.price_discount_label}</span>
+                                                )}
+                                            </td>
                                             <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">₹{item.total_amount}</td>
                                         </tr>
                                     ))}

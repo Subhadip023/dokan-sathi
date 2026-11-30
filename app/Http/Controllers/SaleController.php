@@ -153,6 +153,10 @@ class SaleController extends Controller
                     'unit' => $s->unit,
                     'packet_size' => $s->packet_size,
                     'rate' => $s->rate,
+                    'list_rate' => $s->list_rate,
+                    'display_rate' => $s->display_rate,
+                    'price_discount' => $s->price_discount,
+                    'price_discount_label' => $s->price_discount_label,
                     'cost_rate' => $s->cost_rate,
                     'discount' => $s->discount,
                     'payment_status' => $s->payment_status ?? 'full_paid',
@@ -282,6 +286,10 @@ class SaleController extends Controller
             $paymentStatus = $request->input('payment_status', 'full_paid');
             $rawPaidAmount = floatval($request->input('paid_amount', 0));
 
+            $customer = $request->customer_id
+                ? Coustomer::with('group')->where('dokan_id', $dokan->id)->find($request->customer_id)
+                : null;
+
             // Calculate total invoice order amount
             $totalOrderAmount = 0;
             $preparedItems = [];
@@ -341,6 +349,8 @@ class SaleController extends Controller
                     'unit'           => $product->unit,
                     'packet_size'    => $product->packet_size,
                     'rate'           => $prep['rate'],
+                    'list_rate'      => $product->selling_rate,
+                    'price_discount_label' => $this->priceDiscountLabel($customer, $product, (float) $prep['rate']),
                     'cost_rate'      => $product->cost_rate,
                     'discount'       => $prep['discount'],
                     'payment_status' => $paymentStatus,
@@ -453,6 +463,8 @@ class SaleController extends Controller
                 'unit' => $newProduct->unit,
                 'packet_size' => $newProduct->packet_size,
                 'rate' => $newProduct->selling_rate,
+                'list_rate' => $newProduct->selling_rate,
+                'price_discount_label' => null,
                 'cost_rate' => $newProduct->cost_rate,
                 'discount' => $request->discount ?? 0,
             ]);
@@ -519,6 +531,34 @@ class SaleController extends Controller
         });
 
         return redirect()->route('sales.index')->with('success', 'Sale invoice deleted and stock restored.');
+    }
+
+    /**
+     * Name the reason a rate is below the list price, for the invoice. The customer's group
+     * when the rate matches its price, otherwise a manual special price. Cost-plus groups
+     * aren't described by formula so the invoice never reveals cost price.
+     */
+    private function priceDiscountLabel(?Coustomer $customer, Product $product, float $rate): ?string
+    {
+        if ($rate >= (float) $product->selling_rate - 0.005) {
+            return null;
+        }
+
+        $group = $customer?->group;
+        if ($group && $group->is_active) {
+            $groupRate = $group->calculateSellingPrice((float) $product->cost_rate, (float) $product->selling_rate);
+            if (abs($groupRate - $rate) < 0.01) {
+                $value = rtrim(rtrim(number_format((float) $group->discount_value, 2, '.', ''), '0'), '.');
+
+                return match ($group->discount_type) {
+                    \App\Models\CoustomerGroup::TYPE_PERCENTAGE => "{$group->name} discount ({$value}%)",
+                    \App\Models\CoustomerGroup::TYPE_FIXED => "{$group->name} discount (₹{$value} off)",
+                    default => "{$group->name} discount",
+                };
+            }
+        }
+
+        return 'Special price discount';
     }
 
     /** Checked on the server: hiding inactive products in the UI doesn't stop an open tab or old link. */
