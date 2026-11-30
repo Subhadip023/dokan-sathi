@@ -37,9 +37,11 @@ class DashboardController extends Controller
             ]);
         }
 
-        $totalProducts = Product::where('dokan_id', $dokanId)->count();
+        $totalProducts = Product::where('dokan_id', $dokanId)->active()->count();
 
+        // Deactivated products aren't restocked, so they don't raise low-stock alerts.
         $lowStock = Product::where('dokan_id', $dokanId)
+            ->active()
             ->whereColumn('purchased_packets', '<=', 'reorder_level')
             ->latest()
             ->get();

@@ -44,6 +44,11 @@ class ProductController extends Controller
         $totalCostValuation = $isEmployee ? 0 : $allProducts->sum(fn ($p) => $p->purchased_packets * $p->cost_rate);
         $totalSellingValuation = $allProducts->sum(fn ($p) => $p->purchased_packets * $p->selling_rate);
 
+        // Default to active products; inactive ones are one filter away.
+        $status = in_array($request->input('status'), ['active', 'inactive', 'all'], true)
+            ? $request->input('status')
+            : 'active';
+
         $products = Product::query()
             ->with(['images', 'family' => fn ($q) => $q->withCount('products')])
             ->where('dokan_id', $dokan?->id)
@@ -56,6 +61,8 @@ class ProductController extends Controller
             ->when($request->input('packet_size'), function ($query, $packetSize) {
                 $query->where('packet_size', $packetSize);
             })
+            ->when($status === 'active', fn ($query) => $query->where('is_active', true))
+            ->when($status === 'inactive', fn ($query) => $query->where('is_active', false))
             ->latest()
             ->paginate(15)
             ->withQueryString();
@@ -77,13 +84,15 @@ class ProductController extends Controller
             'units' => Product::UNITS,
             'summary' => [
                 'totalCount' => $allProducts->count(),
+                'activeCount' => $allProducts->where('is_active', true)->count(),
+                'inactiveCount' => $allProducts->where('is_active', false)->count(),
                 'totalPackets' => $totalPackets,
                 'totalPieces' => $totalPieces,
                 'looseStock' => $looseStock,
                 'totalCostValuation' => $isEmployee ? null : round($totalCostValuation, 2),
                 'totalSellingValuation' => round($totalSellingValuation, 2),
             ],
-            'filters' => $request->only(['search', 'packet_size']),
+            'filters' => [...$request->only(['search', 'packet_size']), 'status' => $status],
         ]);
     }
 
@@ -284,8 +293,45 @@ class ProductController extends Controller
     {
         $this->authorizeDokan($request, $product);
 
+        // Deleting a product with history would break invoices or change past P&L.
+        // Delete is only for mistakes; anything that was traded gets deactivated instead.
+        if ($product->hasStockHistory()) {
+            return redirect()->back()->withErrors([
+                'product' => "\"{$product->name}\" has sales, orders or stock adjustments, so it can't be deleted. Deactivate it instead.",
+            ]);
+        }
+
         $product->delete();
         ProductFamily::pruneEmpty((int) $product->dokan_id);
+
+        return redirect()->back()->with('success', 'Product deleted.');
+    }
+
+    /**
+     * Deactivate or reactivate a product. Inactive products are hidden from sales, purchase
+     * orders, the price list and low-stock alerts, but stay in all history and reports.
+     */
+    public function setActive(Request $request, Product $product)
+    {
+        $this->authorizeDokan($request, $product);
+        abort_unless($request->user()->isOwner(), 403, 'Only the store owner can activate or deactivate products.');
+
+        $validated = $request->validate(['is_active' => 'required|boolean']);
+        $product->update(['is_active' => (bool) $validated['is_active']]);
+
+        if ($product->is_active) {
+            return redirect()->back()->with('success', "\"{$product->name}\" is active again.");
+        }
+
+        $message = "\"{$product->name}\" deactivated.";
+        if ($product->purchased_packets > 0) {
+            $stock = $product->isLoose()
+                ? "{$product->purchased_packets} {$product->unit}"
+                : "{$product->purchased_packets} packet(s)";
+            $message .= " {$stock} still in stock and counted in inventory value.";
+        }
+
+        return redirect()->back()->with('success', $message);
     }
 
     private function cleanLabel(?string $label): ?string
@@ -348,9 +394,13 @@ class ProductController extends Controller
 
         $products = Product::query()
             ->where('dokan_id', $dokan?->id)
+            ->active()
             ->when($request->input('search'), function ($query, $search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                // Grouped: an ungrouped orWhere would escape the dokan and active filters.
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
+                });
             })
             ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
@@ -374,9 +424,13 @@ class ProductController extends Controller
 
         $products = Product::query()
             ->where('dokan_id', $dokan->id)
+            ->active()
             ->when($request->input('search'), function ($query, $search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%");
+                // Grouped: an ungrouped orWhere would escape the dokan and active filters.
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
+                });
             })
             ->with(['images', 'family:id,name'])
             ->orderBy('name', 'asc')
@@ -400,6 +454,7 @@ class ProductController extends Controller
 
         $products = Product::query()
             ->where('dokan_id', $dokan->id)
+            ->active()
             ->orderBy('name', 'asc')
             ->get(['id', 'name', 'unit', 'description', 'packet_size', 'selling_rate']);
 
