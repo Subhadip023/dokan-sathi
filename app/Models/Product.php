@@ -32,6 +32,7 @@ class Product extends Model
         'name',
         'variant_label',
         'unit',
+        'is_active',
         'description',
         'reorder_level',
         'purchased_packets',
@@ -42,13 +43,21 @@ class Product extends Model
 
     protected $attributes = [
         'unit' => self::UNIT_PIECES,
+        'is_active' => true,
     ];
 
     // DECIMAL columns come back from MySQL as strings ("5.000"); cast so the frontend
     // receives numbers and existing whole-number stock still shows as 5, not "5.000".
     protected $casts = [
         'purchased_packets' => 'float',
+        'is_active' => 'boolean',
     ];
+
+    /** Products that can be sold, ordered and shown on the price list. */
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', true);
+    }
 
     public function isLoose(): bool
     {

@@ -7,7 +7,7 @@ import { useState, useCallback } from 'react';
 import Input from '@/Components/Input';
 import { useForm, usePage } from '@inertiajs/react';
 import SecondaryButton from '@/Components/SecondaryButton';
-import { FaRegEdit, FaLayerGroup, FaRecycle, FaExclamationTriangle, FaStore, FaCalendarAlt, FaArrowDown, FaArrowUp } from "react-icons/fa";
+import { FaRegEdit, FaLayerGroup, FaRecycle, FaExclamationTriangle, FaStore, FaCalendarAlt, FaArrowDown, FaArrowUp, FaEyeSlash, FaEye } from "react-icons/fa";
 import { MdDeleteOutline } from "react-icons/md";
 import QuantityTicker from '@/Components/QuantityTicker';
 import Pagination from '@/Components/Pagination';
@@ -37,6 +37,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
     const [showModal, setShowModal] = useState(false);
     const [search, setSearch] = useState(filters.search || '');
     const [packetSizeFilter, setPacketSizeFilter] = useState(filters.packet_size || '');
+    const statusFilter = filters.status || 'active';
     const [isEdit, setIdEdit] = useState(false);
     const [existingImages, setExistingImages] = useState([]);
     const [galleryProduct, setGalleryProduct] = useState(null);
@@ -84,10 +85,10 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
     const imageError = Object.entries(errors).find(([key]) => key === 'images' || key.startsWith('images.'))?.[1];
 
     const performSearch = useCallback(
-        debounce((query, pSize) => {
+        debounce((query, pSize, status) => {
             router.get(
                 route('products.index'),
-                { search: query, packet_size: pSize },
+                { search: query, packet_size: pSize, status },
                 { preserveState: true, replace: true }
             );
         }, 500),
@@ -97,7 +98,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
     const handleSearchChange = (e) => {
         const value = e.target.value;
         setSearch(value);
-        performSearch(value, packetSizeFilter);
+        performSearch(value, packetSizeFilter, statusFilter);
     };
 
     const handlePacketSizeChange = (e) => {
@@ -105,9 +106,33 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
         setPacketSizeFilter(pSize);
         router.get(
             route('products.index'),
-            { search: search, packet_size: pSize },
+            { search: search, packet_size: pSize, status: statusFilter },
             { preserveState: true, replace: true }
         );
+    };
+
+    const handleStatusChange = (status) => {
+        router.get(
+            route('products.index'),
+            { search, packet_size: packetSizeFilter, status },
+            { preserveState: true, replace: true }
+        );
+    };
+
+    const setProductActive = (product, active) => {
+        if (!active) {
+            const stockNote = product.purchased_packets > 0
+                ? `\n\n${formatQty(product.purchased_packets, product.unit)} is still in stock. It stays counted in inventory value.`
+                : '';
+            if (!confirm(`Deactivate "${product.name}"?\n\nIt will be hidden from sales, purchase orders, the price list and low-stock alerts. Past invoices and reports are not affected.${stockNote}`)) {
+                return;
+            }
+        }
+        router.patch(route('products.set-active', product.id), { is_active: active }, {
+            preserveScroll: true,
+            onSuccess: () => toast.success(active ? `"${product.name}" is active again` : `"${product.name}" deactivated`),
+            onError: (err) => toast.error(Object.values(err)[0] || 'Failed to update product'),
+        });
     };
 
     const resetForm = () => {
@@ -215,8 +240,9 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
             onSuccess: () => {
                 toast.success('Product deleted successfully');
             },
-            onError: () => {
-                toast.error('Failed to delete product');
+            onError: (err) => {
+                // e.g. "has sales ... Deactivate it instead."
+                toast.error(err.product || 'Failed to delete product', { duration: 6000 });
             }
         })
 
@@ -514,6 +540,24 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                         <h2 className="text-2xl md:text-3xl font-serif text-gray-900 mb-4 md:m-5 font-bold">
                                             Product List
                                         </h2>
+                                        <div className="mb-4 mx-0 md:mx-5 inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 text-sm" role="tablist" aria-label="Product status">
+                                            {[
+                                                ['active', `Active (${summary?.activeCount ?? 0})`],
+                                                ['inactive', `Inactive (${summary?.inactiveCount ?? 0})`],
+                                                ['all', 'All'],
+                                            ].map(([value, label]) => (
+                                                <button
+                                                    key={value}
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={statusFilter === value}
+                                                    onClick={() => handleStatusChange(value)}
+                                                    className={`rounded-md px-3 py-1.5 font-medium transition-colors ${statusFilter === value ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                                >
+                                                    {label}
+                                                </button>
+                                            ))}
+                                        </div>
                                         <div className='flex flex-col md:flex-row items-center justify-between mb-4 md:mb-2 mx-0 md:mx-5 gap-4'>
                                             <div className="flex flex-col md:flex-row items-center gap-3 w-full md:w-2/3">
                                                 <Input
@@ -575,7 +619,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                             {/* Mobile View (Cards) */}
                                             <div className="block md:hidden space-y-4">
                                                 {products.data.map((product, index) => (
-                                                    <div key={product.id} className={`p-4 rounded-lg border shadow-sm ${product.purchased_packets <= product.reorder_level ? 'bg-red-50 border-red-200 text-red-600' : 'bg-white border-gray-200'}`}>
+                                                    <div key={product.id} className={`p-4 rounded-lg border shadow-sm ${!product.is_active ? 'bg-gray-50 border-gray-200 opacity-75' : product.purchased_packets <= product.reorder_level ? 'bg-red-50 border-red-200 text-red-600' : 'bg-white border-gray-200'}`}>
                                                         <div className="flex justify-between items-start mb-3 gap-3">
                                                             <ProductThumb product={product} size="h-14 w-14" onClick={() => setGalleryProduct(product)} />
                                                             <div className="min-w-0 flex-1">
@@ -590,6 +634,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                 </label>
                                                                 <span className="font-bold text-gray-900 text-lg block">{product.name}</span>
                                                                 <FamilyInfo product={product} />
+                                                                {!product.is_active && <InactiveBadge />}
                                                                 {product.description && (
                                                                     <span className="text-xs text-gray-500 italic block mt-0.5">{product.description}</span>
                                                                 )}
@@ -627,6 +672,16 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                             <button onClick={() => editProduct(product)} className='text-blue-600 hover:text-blue-800 transition-colors'>
                                                                 <FaRegEdit size={20} />
                                                             </button>
+                                                            {isOwner && (
+                                                                <button
+                                                                    onClick={() => setProductActive(product, !product.is_active)}
+                                                                    className='text-gray-500 hover:text-gray-800 transition-colors'
+                                                                    title={product.is_active ? 'Deactivate (hide from sales)' : 'Reactivate'}
+                                                                    aria-label={product.is_active ? `Deactivate ${product.name}` : `Reactivate ${product.name}`}
+                                                                >
+                                                                    {product.is_active ? <FaEyeSlash size={19} /> : <FaEye size={19} />}
+                                                                </button>
+                                                            )}
                                                             <button onClick={() => deleteProductfunc(product.id)} className='text-red-600 hover:text-red-800 transition-colors'>
                                                                 <MdDeleteOutline size={20} />
                                                             </button>
@@ -663,7 +718,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                     </thead>
                                                     <tbody>
                                                         {products.data.map((product, index) => (
-                                                            <tr key={product.id} className={`border-b bg-white hover:bg-gray-50 ${product.purchased_packets <= product.reorder_level ? 'bg-red-50 text-red-600' : ''}`}>
+                                                            <tr key={product.id} className={`border-b hover:bg-gray-50 ${!product.is_active ? 'bg-gray-50 text-gray-500' : product.purchased_packets <= product.reorder_level ? 'bg-red-50 text-red-600' : 'bg-white'}`}>
                                                                 <td className="px-4 py-3">
                                                                     <label className="flex items-center gap-2">
                                                                         <input
@@ -681,6 +736,7 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                         <div className="min-w-0">
                                                                             <span className="font-semibold text-gray-900 block">{product.name}</span>
                                                                             <FamilyInfo product={product} />
+                                                                            {!product.is_active && <InactiveBadge />}
                                                                             {product.description && (
                                                                                 <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs truncate" title={product.description}>
                                                                                     {product.description}
@@ -713,6 +769,16 @@ export default function Dashboard({ products, packetSizes = [], families = [], s
                                                                         <FaRegEdit size={18} />
                                                                     </button>
 
+                                                                    {isOwner && (
+                                                                        <button
+                                                                            onClick={() => setProductActive(product, !product.is_active)}
+                                                                            title={product.is_active ? 'Deactivate (hide from sales)' : 'Reactivate'}
+                                                                            aria-label={product.is_active ? `Deactivate ${product.name}` : `Reactivate ${product.name}`}
+                                                                            className='mr-2 text-gray-500 hover:text-gray-800 hover:scale-110 transition-all duration-200 ease-in-out'
+                                                                        >
+                                                                            {product.is_active ? <FaEyeSlash size={17} /> : <FaEye size={17} />}
+                                                                        </button>
+                                                                    )}
                                                                     <button onClick={() => deleteProductfunc(product.id)} className='text-red-600 hover:text-red-800 hover:scale-105 transition-all duration-200 ease-in-out'>
                                                                         <MdDeleteOutline size={18} />
                                                                     </button>
@@ -906,6 +972,14 @@ function FamilyInfo({ product }) {
                     {product.family.name} · +{otherSizes} other size{otherSizes > 1 ? 's' : ''}
                 </span>
             )}
+        </span>
+    );
+}
+
+function InactiveBadge() {
+    return (
+        <span className="mt-1 inline-block rounded bg-gray-200 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-600">
+            Inactive
         </span>
     );
 }

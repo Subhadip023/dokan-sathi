@@ -43,6 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/price-list', [ProductController::class, 'priceList'])->name('products.price-list');
     Route::post('/products/bulk', [ProductController::class, 'bulkStore'])->name('products.bulk-store');
     Route::post('/products/group', [ProductController::class, 'group'])->name('products.group');
+    Route::patch('/products/{product}/active', [ProductController::class, 'setActive'])->name('products.set-active');
     Route::resource('products', ProductController::class);
     Route::resource('coustomers', CoustomerController::class);
     Route::resource('coustomer-groups', CoustomerGroupController::class)->only(['store', 'update', 'destroy']);

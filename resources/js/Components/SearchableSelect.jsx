@@ -288,6 +288,9 @@ const SearchableSelect = forwardRef(function SearchableSelect({
                                 </span>
                             )}
                             <span className="font-semibold text-gray-900 text-xs">{opt.name}</span>
+                            {opt.is_active === false && (
+                                <span className="shrink-0 rounded bg-gray-200 px-1 py-0.5 text-[9px] font-semibold uppercase text-gray-600">Inactive</span>
+                            )}
                             {isSelected && <FaCheck size={10} className="text-indigo-600 shrink-0" />}
                         </div>
                         {opt.description && !inMultiSizeFamily(opt) && (

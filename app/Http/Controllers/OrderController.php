@@ -62,7 +62,7 @@ class OrderController extends Controller
 
         $suppliers = Supplier::where('dokan_id', $dokanId)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokanId)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokanId)->active()->get(['id', 'name', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/index', [
             'orders' => $orders,
@@ -89,7 +89,7 @@ class OrderController extends Controller
 
         $suppliers = Supplier::where('dokan_id', $dokanId)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokanId)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokanId)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        $products = Product::where('dokan_id', $dokanId)->active()->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'suppliers' => $suppliers,
@@ -110,6 +110,7 @@ class OrderController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($validated, $dokanId, $user) {
+            $allowedInactiveIds = [];
             $orderNumber = 'PO-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
             
             $totalAmount = 0;
@@ -149,6 +150,7 @@ class OrderController extends Controller
                         ->first();
 
                     if ($existingProduct) {
+                        $this->assertOrderable($existingProduct, "items.{$index}.product_name", $allowedInactiveIds);
                         $productId = $existingProduct->id;
                         $unit = $existingProduct->unit;
                         $existingProduct->update([
@@ -177,6 +179,7 @@ class OrderController extends Controller
                         ->where('dokan_id', $dokanId)
                         ->first();
                     if ($linkedProduct) {
+                        $this->assertOrderable($linkedProduct, "items.{$index}.product_id", $allowedInactiveIds);
                         $unit = $linkedProduct->unit;
                         $linkedProduct->update([
                             'cost_rate' => $unitCost,
@@ -231,7 +234,11 @@ class OrderController extends Controller
         $order->load(['items.product', 'supplier', 'customer']);
         $suppliers = Supplier::where('dokan_id', $dokan->id)->get(['id', 'name', 'company_name', 'phone']);
         $customers = Coustomer::where('dokan_id', $dokan->id)->get(['id', 'name', 'phone', 'shop_name']);
-        $products = Product::where('dokan_id', $dokan->id)->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
+        // Active products, plus any already on this order so its existing lines still display.
+        $orderProductIds = $order->items()->whereNotNull('product_id')->pluck('product_id');
+        $products = Product::where('dokan_id', $dokan->id)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $orderProductIds))
+            ->with('family:id,name')->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'cost_rate', 'selling_rate', 'purchased_packets', 'packet_size']);
 
         return Inertia::render('order/create', [
             'order' => $order,
@@ -257,6 +264,8 @@ class OrderController extends Controller
         $newStatus = $validated['status'];
 
         DB::transaction(function () use ($validated, $order, $oldStatus, $newStatus, $dokan, $request) {
+            // Lines already on this order may keep a product that was deactivated since.
+            $allowedInactiveIds = $order->items()->whereNotNull('product_id')->pluck('product_id')->map(fn ($id) => (int) $id)->all();
             // Restore inventory stock if old status was received
             if ($oldStatus === 'received') {
                 foreach ($order->items as $oldItem) {
@@ -305,6 +314,7 @@ class OrderController extends Controller
                         ->first();
 
                     if ($existingProduct) {
+                        $this->assertOrderable($existingProduct, "items.{$index}.product_name", $allowedInactiveIds);
                         $productId = $existingProduct->id;
                         $unit = $existingProduct->unit;
                         $existingProduct->update([
@@ -332,6 +342,7 @@ class OrderController extends Controller
                         ->where('dokan_id', $dokan->id)
                         ->first();
                     if ($linkedProduct) {
+                        $this->assertOrderable($linkedProduct, "items.{$index}.product_id", $allowedInactiveIds);
                         $unit = $linkedProduct->unit;
                         $linkedProduct->update([
                             'cost_rate' => $unitCost,
@@ -472,5 +483,14 @@ class OrderController extends Controller
         });
 
         return redirect()->route('orders.index')->with('success', 'Purchase order deleted and inventory updated.');
+    }
+
+    private function assertOrderable(Product $product, string $field, array $allowedInactiveIds): void
+    {
+        if (! $product->is_active && ! in_array((int) $product->id, $allowedInactiveIds, true)) {
+            throw ValidationException::withMessages([
+                $field => "{$product->name} is deactivated. Reactivate it on the Products page to order it.",
+            ]);
+        }
     }
 }

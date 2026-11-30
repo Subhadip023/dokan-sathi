@@ -213,7 +213,7 @@ class SaleController extends Controller
             });
         }
 
-        $products = Product::where('dokan_id', $dokanId)->get(['id', 'name', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        $products = Product::where('dokan_id', $dokanId)->active()->get(['id', 'name', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
         $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
         return Inertia::render('sale/index', [
@@ -253,7 +253,7 @@ class SaleController extends Controller
         $dokan = $request->user()->currentDokan();
         $dokanId = $dokan?->id;
 
-        $products = Product::where('dokan_id', $dokanId)->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
+        $products = Product::where('dokan_id', $dokanId)->active()->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
         Product::attachFamilyFallbackImages($products);
         $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
@@ -287,6 +287,7 @@ class SaleController extends Controller
             $preparedItems = [];
             foreach ($request->items as $index => $item) {
                 $product = Product::where('dokan_id', $dokan->id)->lockForUpdate()->findOrFail($item['product_id']);
+                $this->assertSellable($product, "items.{$index}.product_id");
                 $this->assertQuantityFitsUnit($product, $item['qty'], "items.{$index}.qty");
                 
                 // Allow custom selling rate per sale (defaults to product selling_rate if not specified)
@@ -437,6 +438,10 @@ class SaleController extends Controller
 
             // Deduct new product stock
             $newProduct = Product::where('dokan_id', $dokan->id)->lockForUpdate()->findOrFail($request->product_id);
+            // Editing an old sale of a now-inactive product is fine; switching a sale to one is not.
+            if ((int) $newProduct->id !== (int) $sale->product_id) {
+                $this->assertSellable($newProduct, 'product_id');
+            }
             $this->assertQuantityFitsUnit($newProduct, $request->qty, 'qty');
             $newProduct->decrement('purchased_packets', $request->qty);
 
@@ -514,6 +519,16 @@ class SaleController extends Controller
         });
 
         return redirect()->route('sales.index')->with('success', 'Sale invoice deleted and stock restored.');
+    }
+
+    /** Checked on the server: hiding inactive products in the UI doesn't stop an open tab or old link. */
+    private function assertSellable(Product $product, string $field): void
+    {
+        if (! $product->is_active) {
+            throw ValidationException::withMessages([
+                $field => "{$product->name} is deactivated and can't be sold. Reactivate it on the Products page first.",
+            ]);
+        }
     }
 
     /** Whole numbers for pieces, up to 3 decimals for loose units (kg, litre, ...). */
