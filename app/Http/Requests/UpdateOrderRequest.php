@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateOrderRequest extends FormRequest
 {
@@ -22,13 +23,14 @@ class UpdateOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'supplier_id' => 'nullable|exists:suppliers,id',
-            'customer_id' => 'nullable|exists:coustomers,id',
+            // Scoped to the current shop so another shop's supplier/customer/product can't be attached.
+            'supplier_id' => ['nullable', Rule::exists('suppliers', 'id')->where('dokan_id', $this->user()->currentDokan()?->id)],
+            'customer_id' => ['nullable', Rule::exists('coustomers', 'id')->where('dokan_id', $this->user()->currentDokan()?->id)],
             'order_date' => 'required|date',
             'status' => 'required|in:pending,ordered,received,cancelled',
             'notes' => 'nullable|string|max:1000',
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'nullable|exists:products,id',
+            'items.*.product_id' => ['nullable', Rule::exists('products', 'id')->where('dokan_id', $this->user()->currentDokan()?->id)],
             'items.*.product_name' => 'required|string|max:255',
             // Whole-number vs decimal is checked per product unit in OrderController.
             'items.*.quantity' => 'required|numeric|min:0.001',

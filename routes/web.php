@@ -8,6 +8,7 @@ use Inertia\Inertia;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CoustomerController;
+use App\Http\Controllers\CustomerOrderController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\OverheadCostController;
 use App\Http\Controllers\ReportController;
@@ -50,6 +51,9 @@ Route::middleware('auth')->group(function () {
     Route::resource('suppliers', SupplierController::class);
     Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status-update');
     Route::resource('orders', OrderController::class);
+    Route::patch('/customer-orders/{customerOrder}/deliver', [CustomerOrderController::class, 'deliver'])->name('customer-orders.deliver');
+    Route::patch('/customer-orders/{customerOrder}/cancel', [CustomerOrderController::class, 'cancel'])->name('customer-orders.cancel');
+    Route::resource('customer-orders', CustomerOrderController::class)->except(['show']);
     Route::get('/sales/due', [SaleController::class, 'dueInvoices'])->name('sales.due');
     Route::get('/sales/invoice/pdf', [SaleController::class, 'downloadInvoice'])->name('sales.invoice.pdf');
     Route::patch('/sales/payment-status', [SaleController::class, 'updatePaymentStatus'])->name('sales.payment-status');
