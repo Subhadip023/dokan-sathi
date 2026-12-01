@@ -84,12 +84,13 @@ class Product extends Model
         return round((float) $qty, $decimals) == (float) $qty;
     }
 
-    /** Whether the unit can still be changed without changing the meaning of recorded history. */
+    /** Whether the product has any recorded history (sales, purchase/customer orders, adjustments). */
     public function hasStockHistory(): bool
     {
         return $this->sales()->exists()
             || $this->stockAdjustments()->exists()
-            || OrderItem::where('product_id', $this->id)->exists();
+            || OrderItem::where('product_id', $this->id)->exists()
+            || CustomerOrderItem::where('product_id', $this->id)->exists();
     }
 
     protected static function booted(): void

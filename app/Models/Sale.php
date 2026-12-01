@@ -18,6 +18,7 @@ class Sale extends Model
         'dokan_id',
         'sale_date',
         'customer_id',
+        'customer_order_id',
         'product_id',
         'qty',
         'unit',
@@ -54,6 +55,12 @@ class Sale extends Model
     public function product()
     {
         return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    /** Set when this sale was recorded by delivering a customer order. */
+    public function customerOrder()
+    {
+        return $this->belongsTo(CustomerOrder::class);
     }
 
     // qty is stored in PACKETS (or in kg/litre/... for loose units). rate & cost_rate are price PER PACKET / PER UNIT.

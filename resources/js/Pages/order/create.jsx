@@ -341,7 +341,7 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                             emptyOption={{
                                                 id: '',
                                                 name: 'No Supplier Linked',
-                                                subtitle: 'Direct or customer-only order'
+                                                subtitle: 'Direct purchase'
                                             }}
                                             icon={FaTruck}
                                             error={Boolean(errors.supplier_id)}
@@ -351,7 +351,9 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                         )}
                                     </div>
 
-                                    {/* Customer Selector */}
+                                    {/* Customer Selector: only kept for older purchase orders that already have
+                                        a customer. New customer bookings go to Customer Orders. */}
+                                    {data.customer_id ? (
                                     <div>
                                         <div className="flex items-center justify-between mb-1">
                                             <label htmlFor="customer_id" className="block text-xs font-medium text-gray-700">
@@ -385,6 +387,15 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                             <p className="text-xs text-red-600 mt-1">{errors.customer_id}</p>
                                         )}
                                     </div>
+                                    ) : (
+                                    <div className="rounded-md border border-dashed border-gray-300 bg-gray-50 p-2.5 text-[11px] text-gray-600">
+                                        Booking items for a customer? Use{' '}
+                                        <Link href={route('customer-orders.create')} className="font-semibold text-indigo-600 hover:text-indigo-800">
+                                            Customer Orders
+                                        </Link>
+                                        . Supplier orders add stock when received.
+                                    </div>
+                                    )}
 
                                     {/* Order Date */}
                                     <div>

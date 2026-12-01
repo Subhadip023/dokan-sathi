@@ -10,6 +10,7 @@ import {
     FaUsers,
     FaTruck,
     FaClipboardList,
+    FaClipboardCheck,
     FaShoppingCart,
     FaFileInvoiceDollar,
     FaReceipt,
@@ -70,10 +71,16 @@ export default function AuthenticatedLayout({ header, children }) {
             icon: FaTruck,
         },
         {
-            name: 'Orders',
+            name: 'Supplier Orders',
             href: route('orders.index'),
             active: route().current('orders.*'),
             icon: FaClipboardList,
+        },
+        {
+            name: 'Customer Orders',
+            href: route('customer-orders.index'),
+            active: route().current('customer-orders.*'),
+            icon: FaClipboardCheck,
         },
         {
             name: 'Sales (POS)',
