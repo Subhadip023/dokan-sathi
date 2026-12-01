@@ -22,10 +22,13 @@ import {
     FaBars,
     FaTimes,
     FaChevronRight,
+    FaChevronDown,
     FaHandHoldingUsd,
     FaIdCard,
     FaRecycle
 } from 'react-icons/fa';
+
+const SIDEBAR_STORAGE_KEY = 'dokan-sathi.sidebar-sections';
 
 export default function AuthenticatedLayout({ header, children }) {
     const user = usePage().props.auth.user;
@@ -33,109 +36,117 @@ export default function AuthenticatedLayout({ header, children }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const isOwner = (user?.role ?? 1) === 1;
 
-    const navItems = [
+    // Sidebar sections. Dashboard stays on top; everything else is grouped so the list is short.
+    // A section opens automatically when it holds the current page; other open/closed choices
+    // are remembered per browser.
+    const navSections = [
         {
-            name: 'Dashboard',
-            href: route('dashboard'),
-            active: route().current('dashboard'),
-            icon: FaTachometerAlt,
-        },
-        {
-            name: 'Products',
-            href: route('products.index'),
-            active: route().current('products.index'),
-            icon: FaBoxes,
-        },
-        {
-            name: 'Price List',
-            href: route('products.price-list'),
-            active: route().current('products.price-list'),
-            icon: FaTags,
-        },
-        {
-            name: 'Damaged & Shop Use',
-            href: route('stock-adjustments.index'),
-            active: route().current('stock-adjustments.*'),
-            icon: FaRecycle,
-        },
-        {
-            name: 'Customers',
-            href: route('coustomers.index'),
-            active: route().current('coustomers.*'),
-            icon: FaUsers,
-        },
-        {
-            name: 'Suppliers',
-            href: route('suppliers.index'),
-            active: route().current('suppliers.*'),
-            icon: FaTruck,
-        },
-        {
-            name: 'Supplier Orders',
-            href: route('orders.index'),
-            active: route().current('orders.*'),
-            icon: FaClipboardList,
-        },
-        {
-            name: 'Customer Orders',
-            href: route('customer-orders.index'),
-            active: route().current('customer-orders.*'),
-            icon: FaClipboardCheck,
-        },
-        {
-            name: 'Sales (POS)',
-            href: route('sales.index'),
-            active: route().current('sales.index'),
+            key: 'sell',
+            name: 'Sales',
             icon: FaShoppingCart,
+            items: [
+                { name: 'Sales (POS)', href: route('sales.index'), active: route().current('sales.index') || route().current('sales.create'), icon: FaShoppingCart },
+                { name: 'Due Invoices', href: route('sales.due'), active: route().current('sales.due'), icon: FaFileInvoiceDollar },
+                { name: 'Customer Orders', href: route('customer-orders.index'), active: route().current('customer-orders.*'), icon: FaClipboardCheck },
+                { name: 'Customers', href: route('coustomers.index'), active: route().current('coustomers.*'), icon: FaUsers },
+            ],
         },
         {
-            name: 'Due Invoices',
-            href: route('sales.due'),
-            active: route().current('sales.due'),
-            icon: FaFileInvoiceDollar,
+            key: 'stock',
+            name: 'Stock',
+            icon: FaBoxes,
+            items: [
+                { name: 'Products', href: route('products.index'), active: route().current('products.index'), icon: FaBoxes },
+                { name: 'Price List', href: route('products.price-list'), active: route().current('products.price-list'), icon: FaTags },
+                { name: 'Damaged & Shop Use', href: route('stock-adjustments.index'), active: route().current('stock-adjustments.*'), icon: FaRecycle },
+            ],
         },
         {
-            name: 'Overhead Costs',
-            href: route('overhead-costs.index'),
-            active: route().current('overhead-costs.*'),
-            icon: FaReceipt,
+            key: 'purchase',
+            name: 'Purchasing',
+            icon: FaTruck,
+            items: [
+                { name: 'Supplier Orders', href: route('orders.index'), active: route().current('orders.*'), icon: FaClipboardList },
+                { name: 'Suppliers', href: route('suppliers.index'), active: route().current('suppliers.*'), icon: FaTruck },
+            ],
         },
         {
-            name: 'Investments',
-            href: route('investments.index'),
-            active: route().current('investments.*'),
-            icon: FaHandHoldingUsd,
-            ownerOnly: true,
-        },
-        {
-            name: 'Staff',
-            href: route('staff.index'),
-            active: route().current('staff.*'),
-            icon: FaUserTie,
-            ownerOnly: true,
-        },
-        {
-            name: 'P&L Report',
-            href: route('reports.pnl'),
-            active: route().current('reports.pnl'),
+            key: 'money',
+            name: 'Finance',
             icon: FaChartLine,
-            ownerOnly: true,
+            items: [
+                { name: 'Overhead Costs', href: route('overhead-costs.index'), active: route().current('overhead-costs.*'), icon: FaReceipt },
+                { name: 'Investments', href: route('investments.index'), active: route().current('investments.*'), icon: FaHandHoldingUsd, ownerOnly: true },
+                { name: 'P&L Report', href: route('reports.pnl'), active: route().current('reports.pnl'), icon: FaChartLine, ownerOnly: true },
+            ],
         },
         {
-            name: 'Licenses',
-            href: route('licenses.index'),
-            active: route().current('licenses.*'),
-            icon: FaIdCard,
-            ownerOnly: true,
-        },
-        {
-            name: 'Store Settings',
-            href: route('dokan.edit'),
-            active: route().current('dokan.edit'),
+            key: 'settings',
+            name: 'Settings',
             icon: FaStore,
-            ownerOnly: true,
+            items: [
+                { name: 'Store Settings', href: route('dokan.edit'), active: route().current('dokan.edit'), icon: FaStore, ownerOnly: true },
+                { name: 'Staff', href: route('staff.index'), active: route().current('staff.*'), icon: FaUserTie, ownerOnly: true },
+                { name: 'Licenses', href: route('licenses.index'), active: route().current('licenses.*'), icon: FaIdCard, ownerOnly: true },
+            ],
         },
-    ];
+    ]
+        .map((section) => ({ ...section, items: section.items.filter((item) => !item.ownerOnly || isOwner) }))
+        .filter((section) => section.items.length > 0);
+
+    const dashboardItem = { name: 'Dashboard', href: route('dashboard'), active: route().current('dashboard'), icon: FaTachometerAlt };
+
+    const [openSections, setOpenSections] = useState(() => {
+        let saved = {};
+        try {
+            saved = JSON.parse(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) || '{}') || {};
+        } catch {
+            saved = {};
+        }
+        // First visit: open Sales (daily work). The current page's section is always opened below.
+        return { sell: true, ...saved };
+    });
+
+    const toggleSection = (key) => {
+        setOpenSections((prev) => {
+            const next = { ...prev, [key]: !prev[key] };
+            try {
+                window.localStorage.setItem(SIDEBAR_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+                // Storage blocked (private mode): the sidebar still works, it just won't remember.
+            }
+            return next;
+        });
+    };
+
+    const renderNavLink = (item, nested = false) => {
+        const Icon = item.icon;
+        return (
+            <Link
+                key={item.name}
+                href={item.href}
+                onClick={() => setSidebarOpen(false)}
+                aria-current={item.active ? 'page' : undefined}
+                className={`group flex items-center justify-between rounded-lg text-sm font-medium transition-all duration-150 ${
+                    nested ? 'py-2 pl-9 pr-3' : 'px-3.5 py-2.5'
+                } ${
+                    item.active
+                        ? 'bg-indigo-50 text-indigo-700 font-bold border-l-4 border-indigo-600 shadow-2xs'
+                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                }`}
+            >
+                <div className="flex items-center space-x-3">
+                    <Icon
+                        className={`h-4 w-4 shrink-0 transition-colors ${
+                            item.active ? 'text-indigo-600' : 'text-gray-400 group-hover:text-indigo-600'
+                        }`}
+                    />
+                    <span>{item.name}</span>
+                </div>
+                {item.active && <FaChevronRight size={10} className="text-indigo-600" />}
+            </Link>
+        );
+    };
 
     return (
         <div className="min-h-screen md:h-screen md:overflow-hidden bg-gray-100 flex flex-col md:flex-row">
@@ -211,35 +222,47 @@ export default function AuthenticatedLayout({ header, children }) {
                         </div>
                     )}
 
-                    {/* Navigation Links List */}
-                    <nav className="mt-3 px-3 space-y-1 overflow-y-auto flex-1 pb-4">
-                        {navItems
-                            .filter((item) => !item.ownerOnly || isOwner)
-                            .map((item) => {
-                            const Icon = item.icon;
-                            return (
-                                <Link
-                                    key={item.name}
-                                    href={item.href}
-                                    onClick={() => setSidebarOpen(false)}
-                                    className={`group flex items-center justify-between px-3.5 py-2.5 text-sm font-medium rounded-lg transition-all duration-150 ${
-                                        item.active
-                                            ? 'bg-indigo-50 text-indigo-700 font-bold border-l-4 border-indigo-600 shadow-2xs'
-                                            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                                    }`}
-                                >
-                                    <div className="flex items-center space-x-3">
-                                        <Icon
-                                            className={`h-4 w-4 transition-colors ${
-                                                item.active ? 'text-indigo-600' : 'text-gray-400 group-hover:text-indigo-600'
+                    {/* Navigation: Dashboard, then collapsible sections */}
+                    <nav className="mt-3 px-3 overflow-y-auto flex-1 pb-4" aria-label="Main">
+                        {renderNavLink(dashboardItem)}
+
+                        <div className="mt-2 space-y-1">
+                            {navSections.map((section) => {
+                                const SectionIcon = section.icon;
+                                const hasActive = section.items.some((item) => item.active);
+                                const isOpen = hasActive || Boolean(openSections[section.key]);
+                                const panelId = `nav-section-${section.key}`;
+                                return (
+                                    <div key={section.key}>
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSection(section.key)}
+                                            aria-expanded={isOpen}
+                                            aria-controls={panelId}
+                                            disabled={hasActive}
+                                            title={hasActive ? 'Contains the current page' : undefined}
+                                            className={`flex w-full items-center justify-between rounded-lg px-3.5 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+                                                hasActive ? 'text-indigo-700 cursor-default' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-800'
                                             }`}
-                                        />
-                                        <span>{item.name}</span>
+                                        >
+                                            <span className="flex items-center space-x-3">
+                                                <SectionIcon className={`h-4 w-4 ${hasActive ? 'text-indigo-600' : 'text-gray-400'}`} />
+                                                <span>{section.name}</span>
+                                            </span>
+                                            <FaChevronDown
+                                                size={10}
+                                                className={`transition-transform duration-150 ${isOpen ? 'rotate-0' : '-rotate-90'} ${hasActive ? 'opacity-0' : ''}`}
+                                            />
+                                        </button>
+                                        {isOpen && (
+                                            <div id={panelId} className="mt-0.5 space-y-0.5">
+                                                {section.items.map((item) => renderNavLink(item, true))}
+                                            </div>
+                                        )}
                                     </div>
-                                    {item.active && <FaChevronRight size={10} className="text-indigo-600" />}
-                                </Link>
-                            );
-                        })}
+                                );
+                            })}
+                        </div>
                     </nav>
                 </div>
 
