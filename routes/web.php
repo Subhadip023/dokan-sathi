@@ -14,6 +14,7 @@ use App\Http\Controllers\OverheadCostController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\DokanController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\StaffPayController;
 use App\Http\Controllers\InvestmentController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\SupplierController;
@@ -60,6 +61,10 @@ Route::middleware('auth')->group(function () {
     Route::resource('sales', SaleController::class);
     Route::resource('overhead-costs', OverheadCostController::class);
     Route::resource('stock-adjustments', StockAdjustmentController::class)->only(['index', 'store', 'destroy']);
+    // Before the resource so "pay" isn't read as a staff id.
+    Route::get('/staff/pay', [StaffPayController::class, 'index'])->name('staff.pay');
+    Route::post('/staff/pay', [StaffPayController::class, 'store'])->name('staff.pay.store');
+    Route::delete('/staff/pay/{staffPayment}', [StaffPayController::class, 'destroy'])->name('staff.pay.destroy');
     Route::resource('staff', StaffController::class);
     Route::resource('licenses', LicenseController::class)->except(['create', 'edit', 'show']);
     Route::resource('investments', InvestmentController::class)->except(['create', 'edit', 'show']);

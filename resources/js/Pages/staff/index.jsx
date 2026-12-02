@@ -1,5 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
@@ -7,6 +7,7 @@ import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
+import { payLabel } from '@/lib/pay';
 import {
     FaUserTie,
     FaPlus,
@@ -18,8 +19,73 @@ import {
     FaPhone,
     FaKey,
     FaUserPlus,
-    FaStore
+    FaStore,
+    FaMoneyBillWave
 } from 'react-icons/fa';
+
+const selectClass = 'mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm';
+
+/** Salary & commission inputs, shared by the Add and Edit forms. */
+function PayFields({ form, prefix }) {
+    const { data, setData, errors } = form;
+    return (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
+            <h3 className="text-sm font-bold text-gray-800 flex items-center">
+                <FaMoneyBillWave className="mr-2 text-emerald-600" /> Salary & Commission
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+                <div>
+                    <InputLabel htmlFor={`${prefix}_salary_type`} value="Salary" />
+                    <select id={`${prefix}_salary_type`} className={selectClass} value={data.salary_type} onChange={(e) => setData('salary_type', e.target.value)}>
+                        <option value="none">No salary</option>
+                        <option value="monthly">Fixed per month</option>
+                        <option value="daily">Daily wage</option>
+                    </select>
+                    <InputError message={errors.salary_type} className="mt-1" />
+                </div>
+                <div>
+                    <InputLabel htmlFor={`${prefix}_salary_amount`} value={data.salary_type === 'daily' ? 'Amount per day (₹)' : 'Amount per month (₹)'} />
+                    <TextInput
+                        id={`${prefix}_salary_amount`}
+                        type="number" min="0" step="0.01"
+                        className="mt-1 block w-full text-sm"
+                        value={data.salary_amount}
+                        disabled={data.salary_type === 'none'}
+                        onChange={(e) => setData('salary_amount', e.target.value)}
+                    />
+                    <InputError message={errors.salary_amount} className="mt-1" />
+                </div>
+                <div>
+                    <InputLabel htmlFor={`${prefix}_commission_type`} value="Commission" />
+                    <select id={`${prefix}_commission_type`} className={selectClass} value={data.commission_type} onChange={(e) => setData('commission_type', e.target.value)}>
+                        <option value="none">No commission</option>
+                        <option value="profit">% of gross profit (safer)</option>
+                        <option value="sales">% of sales amount</option>
+                    </select>
+                    <InputError message={errors.commission_type} className="mt-1" />
+                </div>
+                <div>
+                    <InputLabel htmlFor={`${prefix}_commission_rate`} value="Rate (%)" />
+                    <TextInput
+                        id={`${prefix}_commission_rate`}
+                        type="number" min="0" max="100" step="0.01"
+                        className="mt-1 block w-full text-sm"
+                        value={data.commission_rate}
+                        disabled={data.commission_type === 'none'}
+                        onChange={(e) => setData('commission_rate', e.target.value)}
+                    />
+                    <InputError message={errors.commission_rate} className="mt-1" />
+                </div>
+            </div>
+            {data.commission_type !== 'none' && (
+                <p className="text-[11px] text-gray-500">
+                    Commission counts only the sales this person records while logged in.
+                    {data.commission_type === 'sales' && ' On thin margins, % of sales can eat most of your profit.'}
+                </p>
+            )}
+        </div>
+    );
+}
 
 export default function StaffIndex({ staff, dokan }) {
     const authUser = usePage().props.auth.user;
@@ -34,6 +100,10 @@ export default function StaffIndex({ staff, dokan }) {
         phone: '',
         password: '',
         role: 2, // Default: Employee
+        salary_type: 'monthly',
+        salary_amount: '',
+        commission_type: 'none',
+        commission_rate: '',
     });
 
     // Form for Editing Staff
@@ -43,6 +113,10 @@ export default function StaffIndex({ staff, dokan }) {
         phone: '',
         password: '',
         role: 2,
+        salary_type: 'none',
+        salary_amount: '',
+        commission_type: 'none',
+        commission_rate: '',
     });
 
     const openEditModal = (member) => {
@@ -53,6 +127,10 @@ export default function StaffIndex({ staff, dokan }) {
             phone: member.phone || '',
             password: '',
             role: member.role || 2,
+            salary_type: member.salary_type || 'none',
+            salary_amount: member.salary_amount || '',
+            commission_type: member.commission_type || 'none',
+            commission_rate: member.commission_rate || '',
         });
     };
 
@@ -102,13 +180,21 @@ export default function StaffIndex({ staff, dokan }) {
                         </p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm px-4 py-2.5 rounded-xl flex items-center shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
-                    >
-                        <FaUserPlus className="mr-2" /> Add New Staff Member
-                    </button>
+                    <div className="flex flex-wrap gap-3 shrink-0">
+                        <Link
+                            href={route('staff.pay')}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-4 py-2.5 rounded-xl flex items-center shadow-md hover:shadow-lg transition-all"
+                        >
+                            <FaMoneyBillWave className="mr-2" /> Salary & Commission
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={() => setIsAddModalOpen(true)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm px-4 py-2.5 rounded-xl flex items-center shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+                        >
+                            <FaUserPlus className="mr-2" /> Add New Staff Member
+                        </button>
+                    </div>
                 </div>
 
                 {/* Staff Members List Table */}
@@ -127,6 +213,7 @@ export default function StaffIndex({ staff, dokan }) {
                                     <th className="py-3.5 px-6">Contact Email</th>
                                     <th className="py-3.5 px-6">Phone Number</th>
                                     <th className="py-3.5 px-6">Role</th>
+                                    <th className="py-3.5 px-6">Pay</th>
                                     <th className="py-3.5 px-6 text-right">Actions</th>
                                 </tr>
                             </thead>
@@ -184,6 +271,13 @@ export default function StaffIndex({ staff, dokan }) {
                                                     <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                                         <FaUserTie className="mr-1 text-emerald-600" /> Store Employee
                                                     </span>
+                                                )}
+                                            </td>
+                                            <td className="py-4 px-6 text-xs">
+                                                {payLabel(member) ? (
+                                                    <span className="font-semibold text-gray-800">{payLabel(member)}</span>
+                                                ) : (
+                                                    <span className="text-gray-400 italic">Not set</span>
                                                 )}
                                             </td>
                                             <td className="py-4 px-6 text-right space-x-2 whitespace-nowrap">
@@ -295,6 +389,8 @@ export default function StaffIndex({ staff, dokan }) {
                         <InputError message={addForm.errors.role} className="mt-1" />
                     </div>
 
+                    <PayFields form={addForm} prefix="add" />
+
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <SecondaryButton type="button" onClick={() => setIsAddModalOpen(false)}>
                             Cancel
@@ -377,6 +473,8 @@ export default function StaffIndex({ staff, dokan }) {
                         </select>
                         <InputError message={editForm.errors.role} className="mt-1" />
                     </div>
+
+                    <PayFields form={editForm} prefix="edit" />
 
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <SecondaryButton type="button" onClick={() => setEditingStaff(null)}>
