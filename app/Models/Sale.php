@@ -18,6 +18,7 @@ class Sale extends Model
         'dokan_id',
         'sale_date',
         'customer_id',
+        'sold_by',
         'customer_order_id',
         'product_id',
         'qty',
@@ -50,6 +51,12 @@ class Sale extends Model
     public function customer()
     {
         return $this->belongsTo(Coustomer::class, 'customer_id');
+    }
+
+    /** Staff member who recorded this sale (null for sales made before this was tracked). */
+    public function seller()
+    {
+        return $this->belongsTo(User::class, 'sold_by');
     }
 
     public function product()

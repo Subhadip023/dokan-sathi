@@ -25,8 +25,7 @@ import {
     FaChevronDown,
     FaHandHoldingUsd,
     FaIdCard,
-    FaRecycle
-} from 'react-icons/fa';
+    FaRecycle, FaMoneyBillWave } from 'react-icons/fa';
 
 const SIDEBAR_STORAGE_KEY = 'dokan-sathi.sidebar-sections';
 
@@ -78,6 +77,7 @@ export default function AuthenticatedLayout({ header, children }) {
                 { name: 'Overhead Costs', href: route('overhead-costs.index'), active: route().current('overhead-costs.*'), icon: FaReceipt },
                 { name: 'Investments', href: route('investments.index'), active: route().current('investments.*'), icon: FaHandHoldingUsd, ownerOnly: true },
                 { name: 'P&L Report', href: route('reports.pnl'), active: route().current('reports.pnl'), icon: FaChartLine, ownerOnly: true },
+                { name: 'Salary & Commission', href: route('staff.pay'), active: route().current('staff.pay'), icon: FaMoneyBillWave, ownerOnly: true },
             ],
         },
         {
@@ -86,7 +86,7 @@ export default function AuthenticatedLayout({ header, children }) {
             icon: FaStore,
             items: [
                 { name: 'Store Settings', href: route('dokan.edit'), active: route().current('dokan.edit'), icon: FaStore, ownerOnly: true },
-                { name: 'Staff', href: route('staff.index'), active: route().current('staff.*'), icon: FaUserTie, ownerOnly: true },
+                { name: 'Staff', href: route('staff.index'), active: route().current('staff.*') && !route().current('staff.pay'), icon: FaUserTie, ownerOnly: true },
                 { name: 'Licenses', href: route('licenses.index'), active: route().current('licenses.*'), icon: FaIdCard, ownerOnly: true },
             ],
         },

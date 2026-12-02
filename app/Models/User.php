@@ -15,6 +15,16 @@ class User extends Authenticatable
     const ROLE_ADMIN = 1;
     const ROLE_EMPLOYEE = 2;
 
+    const SALARY_NONE = 'none';
+    const SALARY_MONTHLY = 'monthly';
+    const SALARY_DAILY = 'daily';
+    const SALARY_TYPES = [self::SALARY_NONE, self::SALARY_MONTHLY, self::SALARY_DAILY];
+
+    const COMMISSION_NONE = 'none';
+    const COMMISSION_PROFIT = 'profit'; // % of gross profit on the staff member's sales
+    const COMMISSION_SALES = 'sales';   // % of the staff member's sales amount
+    const COMMISSION_TYPES = [self::COMMISSION_NONE, self::COMMISSION_PROFIT, self::COMMISSION_SALES];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -27,6 +37,10 @@ class User extends Authenticatable
         'password',
         'role',
         'dokan_id',
+        'salary_type',
+        'salary_amount',
+        'commission_type',
+        'commission_rate',
     ];
 
     /**
@@ -48,6 +62,8 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'salary_amount' => 'float',
+            'commission_rate' => 'float',
             'password' => 'hashed',
             'role' => 'integer',
         ];

@@ -99,6 +99,8 @@ class SaleRecorder
                     'dokan_id' => $dokan->id,
                     'sale_date' => $saleDate,
                     'customer_id' => $customerId ?: null,
+                    // Who recorded the sale; used for staff commission.
+                    'sold_by' => auth()->id(),
                     'customer_order_id' => $customerOrderId,
                     'product_id' => $product->id,
                     'qty' => $prep['qty'],

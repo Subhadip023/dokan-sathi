@@ -55,7 +55,7 @@ class StaffController extends Controller
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:8',
             'role' => ['required', 'integer', Rule::in([User::ROLE_ADMIN, User::ROLE_EMPLOYEE])],
-        ]);
+        ] + $this->payRules());
 
         User::create([
             'name' => $validated['name'],
@@ -64,7 +64,7 @@ class StaffController extends Controller
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
             'dokan_id' => $dokan->id,
-        ]);
+        ] + $this->payData($validated));
 
         return redirect()->back()->with('success', 'Staff member added successfully!');
     }
@@ -90,14 +90,14 @@ class StaffController extends Controller
             'phone' => 'nullable|string|max:20',
             'password' => 'nullable|string|min:8',
             'role' => ['required', 'integer', Rule::in([User::ROLE_ADMIN, User::ROLE_EMPLOYEE])],
-        ]);
+        ] + $this->payRules());
 
         $updateData = [
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'role' => $validated['role'],
-        ];
+        ] + $this->payData($validated);
 
         if (!empty($validated['password'])) {
             $updateData['password'] = Hash::make($validated['password']);
@@ -106,6 +106,33 @@ class StaffController extends Controller
         $staff->update($updateData);
 
         return redirect()->back()->with('success', 'Staff member updated successfully!');
+    }
+
+    /** Salary & commission settings; all optional so older forms keep working. */
+    private function payRules(): array
+    {
+        return [
+            'salary_type' => ['nullable', Rule::in(User::SALARY_TYPES)],
+            'salary_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'commission_type' => ['nullable', Rule::in(User::COMMISSION_TYPES)],
+            'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ];
+    }
+
+    /** Only the pay fields that were sent; an amount/rate is cleared when its type is "none". */
+    private function payData(array $validated): array
+    {
+        $data = [];
+        if (array_key_exists('salary_type', $validated) && $validated['salary_type'] !== null) {
+            $data['salary_type'] = $validated['salary_type'];
+            $data['salary_amount'] = $validated['salary_type'] === User::SALARY_NONE ? 0 : (float) ($validated['salary_amount'] ?? 0);
+        }
+        if (array_key_exists('commission_type', $validated) && $validated['commission_type'] !== null) {
+            $data['commission_type'] = $validated['commission_type'];
+            $data['commission_rate'] = $validated['commission_type'] === User::COMMISSION_NONE ? 0 : (float) ($validated['commission_rate'] ?? 0);
+        }
+
+        return $data;
     }
 
     /**
