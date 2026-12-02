@@ -97,7 +97,7 @@ class StaffController extends Controller
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'role' => $validated['role'],
-        ] + $this->payData($validated);
+        ] + $this->payData($validated, $staff);
 
         if (!empty($validated['password'])) {
             $updateData['password'] = Hash::make($validated['password']);
@@ -116,13 +116,20 @@ class StaffController extends Controller
             'salary_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'commission_type' => ['nullable', Rule::in(User::COMMISSION_TYPES)],
             'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'pay_start_month' => ['nullable', 'date_format:Y-m'],
         ];
     }
 
-    /** Only the pay fields that were sent; an amount/rate is cleared when its type is "none". */
-    private function payData(array $validated): array
+    /**
+     * Only the pay fields that were sent; an amount/rate is cleared when its type is "none".
+     * "Pay from" defaults to this month the first time pay is set up.
+     */
+    private function payData(array $validated, ?User $existing = null): array
     {
         $data = [];
+        if (! empty($validated['pay_start_month'])) {
+            $data['pay_start_month'] = $validated['pay_start_month'];
+        }
         if (array_key_exists('salary_type', $validated) && $validated['salary_type'] !== null) {
             $data['salary_type'] = $validated['salary_type'];
             $data['salary_amount'] = $validated['salary_type'] === User::SALARY_NONE ? 0 : (float) ($validated['salary_amount'] ?? 0);
@@ -130,6 +137,12 @@ class StaffController extends Controller
         if (array_key_exists('commission_type', $validated) && $validated['commission_type'] !== null) {
             $data['commission_type'] = $validated['commission_type'];
             $data['commission_rate'] = $validated['commission_type'] === User::COMMISSION_NONE ? 0 : (float) ($validated['commission_rate'] ?? 0);
+        }
+
+        $paySet = ($data['salary_type'] ?? $existing?->salary_type ?? User::SALARY_NONE) !== User::SALARY_NONE
+            || ($data['commission_type'] ?? $existing?->commission_type ?? User::COMMISSION_NONE) !== User::COMMISSION_NONE;
+        if ($paySet && empty($data['pay_start_month']) && empty($existing?->pay_start_month)) {
+            $data['pay_start_month'] = now()->format('Y-m');
         }
 
         return $data;

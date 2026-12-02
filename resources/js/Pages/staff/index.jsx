@@ -77,6 +77,20 @@ function PayFields({ form, prefix }) {
                     <InputError message={errors.commission_rate} className="mt-1" />
                 </div>
             </div>
+            {(data.salary_type !== 'none' || data.commission_type !== 'none') && (
+                <div>
+                    <InputLabel htmlFor={`${prefix}_pay_start_month`} value="Pay from (month)" />
+                    <TextInput
+                        id={`${prefix}_pay_start_month`}
+                        type="month"
+                        className="mt-1 block w-full text-sm"
+                        value={data.pay_start_month}
+                        onChange={(e) => setData('pay_start_month', e.target.value)}
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">Unpaid salary and commission are carried forward from this month. Leave blank for this month.</p>
+                    <InputError message={errors.pay_start_month} className="mt-1" />
+                </div>
+            )}
             {data.commission_type !== 'none' && (
                 <p className="text-[11px] text-gray-500">
                     Commission counts only the sales this person records while logged in.
@@ -104,6 +118,7 @@ export default function StaffIndex({ staff, dokan }) {
         salary_amount: '',
         commission_type: 'none',
         commission_rate: '',
+        pay_start_month: '',
     });
 
     // Form for Editing Staff
@@ -117,6 +132,7 @@ export default function StaffIndex({ staff, dokan }) {
         salary_amount: '',
         commission_type: 'none',
         commission_rate: '',
+        pay_start_month: '',
     });
 
     const openEditModal = (member) => {
@@ -131,6 +147,7 @@ export default function StaffIndex({ staff, dokan }) {
             salary_amount: member.salary_amount || '',
             commission_type: member.commission_type || 'none',
             commission_rate: member.commission_rate || '',
+            pay_start_month: member.pay_start_month || '',
         });
     };
 

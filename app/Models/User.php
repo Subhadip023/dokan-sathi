@@ -41,6 +41,7 @@ class User extends Authenticatable
         'salary_amount',
         'commission_type',
         'commission_rate',
+        'pay_start_month',
     ];
 
     /**
