@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PnlCalculator;
+use App\Services\PnlExcelExport;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -36,6 +37,21 @@ class ReportController extends Controller
         $fileName = 'profit-loss-'.$data['filters']['start_date'].'-to-'.$data['filters']['end_date'].'.pdf';
 
         return Pdf::loadView('pdf.pnl', $data)->setPaper('a4')->stream($fileName);
+    }
+
+    /**
+     * Download the same P&L as an Excel workbook (Summary, Monthly, Products, Overheads, Stock Losses).
+     */
+    public function pnlExcel(Request $request, PnlExcelExport $export)
+    {
+        $data = $this->buildReport($request);
+        $path = $export->build($data, $request->user()->currentDokan()?->name);
+
+        $fileName = 'profit-loss-'.$data['filters']['start_date'].'-to-'.$data['filters']['end_date'].'.xlsx';
+
+        return response()->download($path, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
     }
 
     private function buildReport(Request $request): array

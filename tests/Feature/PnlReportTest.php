@@ -122,6 +122,39 @@ class PnlReportTest extends TestCase
         $this->assertStringStartsWith('inline', $response->headers->get('content-disposition'));
     }
 
+    public function test_excel_downloads_with_sheets_figures_and_formulas(): void
+    {
+        $this->sale('2026-12-01', 5, 100);
+        OverheadCost::create(['dokan_id' => $this->dokan->id, 'cost_date' => '2026-12-02', 'description' => 'Rent & "light"', 'amount' => 100]);
+
+        $response = $this->actingAs($this->owner)
+            ->get(route('reports.pnl.excel', ['start_date' => '2026-12-01', 'end_date' => '2026-12-31']));
+
+        $response->assertOk();
+        $this->assertStringContainsString('profit-loss-2026-12-01-to-2026-12-31.xlsx', $response->headers->get('content-disposition'));
+
+        $file = $response->baseResponse->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file));
+
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        foreach (['P&amp;L Summary', 'Monthly', 'Products', 'Overheads'] as $sheet) {
+            $this->assertStringContainsString('name="'.$sheet.'"', $workbook);
+        }
+
+        $summary = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('<f>B7-B8</f><v>200</v>', $summary);        // gross profit 500 - 300
+        $this->assertStringContainsString('<f>B9-B11-B12</f><v>100</v>', $summary);  // net profit 200 - 100 - 0
+
+        // Text is escaped, not broken XML.
+        $overheads = $zip->getFromName('xl/worksheets/sheet4.xml');
+        $this->assertStringContainsString('Rent &amp; &quot;light&quot;', $overheads);
+        foreach (['xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml'] as $part) {
+            $this->assertNotFalse(simplexml_load_string($zip->getFromName($part)), "$part is not valid XML");
+        }
+        $zip->close();
+    }
+
     public function test_employee_cannot_see_report_and_bad_dates_are_rejected(): void
     {
         $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'dokan_id' => $this->dokan->id]);
