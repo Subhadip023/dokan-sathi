@@ -1,7 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { FaChartLine, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaCalculator, FaFilePdf, FaBalanceScale, FaWallet, FaCalendarAlt } from 'react-icons/fa';
+import { FaChartLine, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaCalculator, FaFilePdf, FaFileExcel, FaBalanceScale, FaWallet, FaCalendarAlt } from 'react-icons/fa';
 import { isLoose, formatQty } from '@/lib/units';
 
 const toLocalDate = (d) =>
@@ -83,6 +83,7 @@ export default function PnLReport({ filters, summary, comparison, monthly = [], 
 
     // Uses the period actually shown (filters), not unsaved edits in the date inputs.
     const pdfUrl = route('reports.pnl.pdf', { start_date: filters.start_date, end_date: filters.end_date });
+    const excelUrl = route('reports.pnl.excel', { start_date: filters.start_date, end_date: filters.end_date });
 
     const isProfit = summary.netProfit >= 0;
     const changes = comparison?.changes || {};
@@ -163,6 +164,13 @@ export default function PnLReport({ filters, summary, comparison, monthly = [], 
                                 title="Open this report as a PDF in a new tab (download it from there)"
                             >
                                 <FaFilePdf className="mr-1.5" /> View PDF
+                            </a>
+                            <a
+                                href={excelUrl}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-md flex items-center transition-colors shadow-sm"
+                                title="Download this report as an Excel file (.xlsx)"
+                            >
+                                <FaFileExcel className="mr-1.5" /> Excel
                             </a>
                         </div>
                     </div>
