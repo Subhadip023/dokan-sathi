@@ -37,8 +37,9 @@ class SaleRecorder
         string $errorPrefix = 'items',
         ?int $soldBy = null,
     ): Collection {
-        // Staff member credited with the sale (commission). Defaults to whoever is logged in.
-        $soldBy ??= auth()->id();
+        // Staff member credited with the sale (commission). An employee is credited with their
+        // own sales; the owner's own sales are credited to nobody (owners don't earn commission).
+        $soldBy ??= auth()->user()?->isEmployee() ? auth()->id() : null;
 
         return DB::transaction(function () use ($dokan, $items, $saleDate, $customerId, $paymentStatus, $paidAmount, $orderDiscount, $customerOrderId, $errorPrefix, $soldBy) {
             $items = array_values($items);

@@ -34,15 +34,13 @@ export default function CreateSale({ products, customers, staff = [] }) {
         dokan_id: current_dokan?.id,
         sale_date: getTodayDate(),
         customer_id: '',
-        // Staff credited with this sale (commission). '' = me (the logged-in user).
+        // Staff credited with this sale (commission). '' = no staff, the owner's own sale.
         sold_by: '',
         order_discount: 0,
         payment_status: 'full_paid',
         paid_amount: '',
         items: [],
     });
-
-    const authUser = usePage().props.auth.user;
 
     // Refs for keyboard shortcuts (strictly max 2 keys)
     const quickProductSelectRef = useRef(null);
@@ -548,7 +546,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                         )}
 
                                         {/* Owners choose who gets credit (commission) for this sale */}
-                                        {staff.length > 1 && (
+                                        {staff.length > 0 && (
                                             <div className="mt-3">
                                                 <label htmlFor="sold_by" className="text-xs font-medium text-gray-700 block mb-1">Sold by (for commission)</label>
                                                 <select
@@ -557,8 +555,8 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                     onChange={(e) => setData('sold_by', e.target.value)}
                                                     className="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm"
                                                 >
-                                                    <option value="">Me ({authUser?.name})</option>
-                                                    {staff.filter((s) => s.id !== authUser?.id).map((s) => (
+                                                    <option value="">No staff (my own sale)</option>
+                                                    {staff.map((s) => (
                                                         <option key={s.id} value={s.id}>
                                                             {s.name}{s.earns_commission ? ' · earns commission' : ''}
                                                         </option>

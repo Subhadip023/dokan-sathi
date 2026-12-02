@@ -31,27 +31,37 @@ class StaffPayService
     }
 
     /**
-     * Who gets credit for a sale. Employees are always credited themselves; the owner can
-     * credit any staff member (e.g. a helper who never logs in). Null means the current user.
+     * Who gets credit for a sale. "Sold by" is for staff only: the store owner never earns commission.
+     * - Employees are always credited themselves, whatever they send.
+     * - The owner can credit any staff member (e.g. a helper who never logs in), or nobody (null).
      */
-    public function resolveSeller(User $actor, Dokan $dokan, mixed $requested): int
+    public function resolveSeller(User $actor, Dokan $dokan, mixed $requested): ?int
     {
-        if ($actor->isEmployee() || $requested === null || $requested === '') {
+        if ($actor->isEmployee()) {
             return $actor->id;
+        }
+        if ($requested === null || $requested === '') {
+            return null;
         }
 
         $seller = User::find((int) $requested);
-        if (! $seller || ! $this->belongsToDokan($seller, $dokan)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['sold_by' => 'Choose a staff member of this store.']);
+        if (! $seller || ! $this->belongsToDokan($seller, $dokan) || $this->isOwnerOf($seller, $dokan)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['sold_by' => 'Choose a staff member of this store (not the owner).']);
         }
 
         return $seller->id;
     }
 
-    /** Minimal staff list for "Sold by" pickers. */
+    public function isOwnerOf(User $user, Dokan $dokan): bool
+    {
+        return (int) $user->id === (int) $dokan->owner_id;
+    }
+
+    /** Staff list for "Sold by" pickers: everyone except the store owner. */
     public function pickerOptions(Dokan $dokan): array
     {
         return $this->staffOf($dokan)
+            ->reject(fn (User $u) => $this->isOwnerOf($u, $dokan))
             ->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
