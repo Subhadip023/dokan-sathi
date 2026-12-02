@@ -8,6 +8,7 @@ use App\Models\Sale;
 use App\Models\Product;
 use App\Models\Coustomer;
 use App\Services\SaleRecorder;
+use App\Services\StaffPayService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,7 +36,7 @@ class SaleController extends Controller
         $dokanId = $dokan?->id;
         $isDueOnly = $request->boolean('due_only') || $request->routeIs('sales.due');
 
-        $query = Sale::with(['product.family:id,name', 'customer'])
+        $query = Sale::with(['product.family:id,name', 'customer', 'seller:id,name'])
             ->where('dokan_id', $dokanId);
 
         if ($isDueOnly) {
@@ -167,6 +168,8 @@ class SaleController extends Controller
                     'profit' => round($s->profit, 2),
                 ])->values()->all(),
                 'sale_ids' => $group->pluck('id')->all(),
+                'sold_by' => $first->sold_by,
+                'sold_by_name' => $first->seller?->name,
             ];
         })->values();
 
@@ -223,6 +226,7 @@ class SaleController extends Controller
 
         return Inertia::render('sale/index', [
             'invoices' => $paginatedInvoices,
+            'staff' => (! $isEmployee && $request->user()->currentDokan()) ? app(StaffPayService::class)->pickerOptions($request->user()->currentDokan()) : [],
             'summary' => [
                 'totalRevenue' => round($totalRevenue, 2),
                 'totalPaidCollected' => round($totalPaidCollected, 2),
@@ -265,18 +269,22 @@ class SaleController extends Controller
         return Inertia::render('sale/create', [
             'products' => $products,
             'customers' => $customers,
+            // Owners pick who gets credit for the sale; employees are always credited themselves.
+            'staff' => ($dokan && $request->user()->isOwner()) ? app(StaffPayService::class)->pickerOptions($dokan) : [],
         ]);
     }
 
     /**
      * Store newly created resources in storage (supports multiple products per sale).
      */
-    public function store(StoreSaleRequest $request, SaleRecorder $recorder)
+    public function store(StoreSaleRequest $request, SaleRecorder $recorder, StaffPayService $staffPay)
     {
         $dokan = $request->user()->currentDokan();
         if (!$dokan) {
             abort(404, 'No store found.');
         }
+
+        $soldBy = $staffPay->resolveSeller($request->user(), $dokan, $request->input('sold_by'));
 
         $recorder->record(
             dokan: $dokan,
@@ -286,12 +294,41 @@ class SaleController extends Controller
             paymentStatus: $request->input('payment_status', Sale::STATUS_FULL_PAID),
             paidAmount: (float) $request->input('paid_amount', 0),
             orderDiscount: (float) $request->input('order_discount', 0),
+            soldBy: $soldBy,
         );
 
         $count = count($request->items);
         $msg = $count > 1 ? "Sale with {$count} products recorded successfully." : "Sale recorded successfully.";
 
         return redirect()->route('sales.index')->with('success', $msg);
+    }
+
+    /**
+     * Change which staff member is credited with an invoice (owner only), e.g. a sale the
+     * owner entered for a helper who doesn't log in. Affects commission for that month.
+     */
+    public function updateSoldBy(Request $request, StaffPayService $staffPay)
+    {
+        $user = $request->user();
+        if (! $user->isOwner()) {
+            abort(403, 'Only store owners can change who made a sale.');
+        }
+        $dokan = $user->currentDokan() ?? abort(404, 'No store found.');
+
+        $request->validate([
+            'sale_ids' => 'required|array|min:1',
+            'sale_ids.*' => 'integer',
+            'sold_by' => 'nullable|integer',
+        ]);
+
+        $soldBy = $request->filled('sold_by') ? $staffPay->resolveSeller($user, $dokan, $request->input('sold_by')) : null;
+
+        $updated = Sale::where('dokan_id', $dokan->id)->whereIn('id', $request->sale_ids)->update(['sold_by' => $soldBy]);
+        if ($updated === 0) {
+            abort(404, 'Sale records not found.');
+        }
+
+        return redirect()->back()->with('success', 'Sold-by updated. Commission will be recalculated.');
     }
 
     /**

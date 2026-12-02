@@ -11,7 +11,7 @@ import { isLoose, qtyMin, qtyStep, parseQty, cleanQty, formatQty, perUnit } from
 import { getEffectiveRate, DISCOUNT_TYPE_COST_PLUS, DISCOUNT_TYPE_PERCENTAGE } from '@/lib/pricing';
 
 
-export default function CreateSale({ products, customers }) {
+export default function CreateSale({ products, customers, staff = [] }) {
     const current_dokan = usePage().props.auth.current_dokan;
 
     const getTodayDate = () => new Date().toISOString().split('T')[0];
@@ -34,11 +34,15 @@ export default function CreateSale({ products, customers }) {
         dokan_id: current_dokan?.id,
         sale_date: getTodayDate(),
         customer_id: '',
+        // Staff credited with this sale (commission). '' = me (the logged-in user).
+        sold_by: '',
         order_discount: 0,
         payment_status: 'full_paid',
         paid_amount: '',
         items: [],
     });
+
+    const authUser = usePage().props.auth.user;
 
     // Refs for keyboard shortcuts (strictly max 2 keys)
     const quickProductSelectRef = useRef(null);
@@ -541,6 +545,27 @@ export default function CreateSale({ products, customers }) {
                                         />
                                         {errors.customer_id && (
                                             <p className="text-xs text-red-600 mt-1">{errors.customer_id}</p>
+                                        )}
+
+                                        {/* Owners choose who gets credit (commission) for this sale */}
+                                        {staff.length > 1 && (
+                                            <div className="mt-3">
+                                                <label htmlFor="sold_by" className="text-xs font-medium text-gray-700 block mb-1">Sold by (for commission)</label>
+                                                <select
+                                                    id="sold_by"
+                                                    value={data.sold_by}
+                                                    onChange={(e) => setData('sold_by', e.target.value)}
+                                                    className="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm"
+                                                >
+                                                    <option value="">Me ({authUser?.name})</option>
+                                                    {staff.filter((s) => s.id !== authUser?.id).map((s) => (
+                                                        <option key={s.id} value={s.id}>
+                                                            {s.name}{s.earns_commission ? ' · earns commission' : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {errors.sold_by && <p className="text-xs text-red-600 mt-1">{errors.sold_by}</p>}
+                                            </div>
                                         )}
 
                                         {/* Selected Customer Quick Info Card */}

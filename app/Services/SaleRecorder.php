@@ -35,8 +35,12 @@ class SaleRecorder
         float $orderDiscount = 0,
         ?int $customerOrderId = null,
         string $errorPrefix = 'items',
+        ?int $soldBy = null,
     ): Collection {
-        return DB::transaction(function () use ($dokan, $items, $saleDate, $customerId, $paymentStatus, $paidAmount, $orderDiscount, $customerOrderId, $errorPrefix) {
+        // Staff member credited with the sale (commission). Defaults to whoever is logged in.
+        $soldBy ??= auth()->id();
+
+        return DB::transaction(function () use ($dokan, $items, $saleDate, $customerId, $paymentStatus, $paidAmount, $orderDiscount, $customerOrderId, $errorPrefix, $soldBy) {
             $items = array_values($items);
             $numItems = count($items);
             $extraDiscountPerItem = ($numItems > 0 && $orderDiscount > 0) ? $orderDiscount / $numItems : 0;
@@ -99,8 +103,8 @@ class SaleRecorder
                     'dokan_id' => $dokan->id,
                     'sale_date' => $saleDate,
                     'customer_id' => $customerId ?: null,
-                    // Who recorded the sale; used for staff commission.
-                    'sold_by' => auth()->id(),
+                    // Staff member credited with the sale; used for commission.
+                    'sold_by' => $soldBy,
                     'customer_order_id' => $customerOrderId,
                     'product_id' => $product->id,
                     'qty' => $prep['qty'],
