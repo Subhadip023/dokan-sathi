@@ -321,7 +321,7 @@ class SaleController extends Controller
             'sold_by' => 'nullable|integer',
         ]);
 
-        $soldBy = $request->filled('sold_by') ? $staffPay->resolveSeller($user, $dokan, $request->input('sold_by')) : null;
+        $soldBy = $staffPay->resolveSeller($user, $dokan, $request->input('sold_by'));
 
         $updated = Sale::where('dokan_id', $dokan->id)->whereIn('id', $request->sale_ids)->update(['sold_by' => $soldBy]);
         if ($updated === 0) {

@@ -73,10 +73,47 @@ class StaffPayTest extends TestCase
         $this->actingAs($this->owner)->get(route('staff.pay', ['month' => '2026-12']))
             ->assertInertia(fn (Assert $page) => $page->where('statement.rows.0.commission_due', 40));
 
-        // Owner can move the credit afterwards (e.g. sales entered before choosing).
-        $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => $this->owner->id])
+        // Owner can clear the credit afterwards ("No staff"), but can't credit themselves.
+        $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => null])
             ->assertSessionHasNoErrors();
-        $this->assertSame($this->owner->id, (int) $sale->fresh()->sold_by);
+        $this->assertNull($sale->fresh()->sold_by);
+
+        $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => $this->owner->id])
+            ->assertSessionHasErrors('sold_by');
+        $this->assertNull($sale->fresh()->sold_by);
+    }
+
+    public function test_owner_sales_are_credited_to_no_staff_and_owner_is_not_in_picker(): void
+    {
+        $this->sellAs($this->owner, 2);
+        $this->assertNull(Sale::latest('id')->first()->sold_by);
+
+        $this->actingAs($this->owner)->get(route('sales.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('staff', 1)
+                ->where('staff.0.id', $this->ravi->id));
+
+        // Commission can't be set on the owner.
+        $this->actingAs($this->owner)->put(route('staff.update', $this->owner), [
+            'name' => $this->owner->name, 'email' => $this->owner->email, 'role' => User::ROLE_ADMIN,
+            'salary_type' => 'none', 'commission_type' => 'profit', 'commission_rate' => 20,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('none', $this->owner->fresh()->commission_type);
+    }
+
+    public function test_cleanup_migration_uncredits_owner_sales(): void
+    {
+        $this->sellAs($this->ravi, 1);
+        $this->sellAs($this->owner, 1);
+        $ownerSale = Sale::latest('id')->first();
+        $ownerSale->update(['sold_by' => $this->owner->id]); // as recorded before this fix
+        $this->owner->update(['commission_type' => 'profit', 'commission_rate' => 20]);
+
+        (require database_path('migrations/2026_12_02_200000_owner_sales_earn_no_commission.php'))->up();
+
+        $this->assertNull($ownerSale->fresh()->sold_by);
+        $this->assertSame($this->ravi->id, (int) Sale::where('sold_by', $this->ravi->id)->value('sold_by'));
+        $this->assertSame('none', $this->owner->fresh()->commission_type);
     }
 
     public function test_employee_cannot_credit_someone_else_and_strangers_are_rejected(): void
