@@ -24,7 +24,8 @@ class ReportController extends Controller
     }
 
     /**
-     * Download the same P&L as a PDF (for the CA, a bank or a licence file).
+     * Show the same P&L as a PDF in the browser's viewer (for the CA, a bank or a licence file).
+     * Streamed inline so it opens first; the viewer's download button saves it with $fileName.
      */
     public function pnlPdf(Request $request)
     {
@@ -34,7 +35,7 @@ class ReportController extends Controller
 
         $fileName = 'profit-loss-'.$data['filters']['start_date'].'-to-'.$data['filters']['end_date'].'.pdf';
 
-        return Pdf::loadView('pdf.pnl', $data)->setPaper('a4')->download($fileName);
+        return Pdf::loadView('pdf.pnl', $data)->setPaper('a4')->stream($fileName);
     }
 
     private function buildReport(Request $request): array

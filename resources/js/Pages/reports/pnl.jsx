@@ -1,7 +1,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { FaChartLine, FaPrint, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaCalculator, FaFilePdf, FaBalanceScale, FaWallet, FaCalendarAlt } from 'react-icons/fa';
+import { FaChartLine, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaCalculator, FaFilePdf, FaBalanceScale, FaWallet, FaCalendarAlt } from 'react-icons/fa';
 import { isLoose, formatQty } from '@/lib/units';
 
 const toLocalDate = (d) =>
@@ -73,10 +73,6 @@ export default function PnLReport({ filters, summary, comparison, monthly = [], 
             { start_date: formattedStart, end_date: formattedEnd },
             { preserveState: true }
         );
-    };
-
-    const handlePrint = () => {
-        window.print();
     };
 
     const goToPeriod = (start, end) => {
@@ -159,20 +155,14 @@ export default function PnLReport({ filters, summary, comparison, monthly = [], 
                                 </button>
                             </form>
 
-                            <button
-                                type="button"
-                                onClick={handlePrint}
-                                className="bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold px-3 py-2 rounded-md flex items-center transition-colors border border-gray-200"
-                                title="Print / Export Report"
-                            >
-                                <FaPrint className="mr-1.5" /> Print
-                            </button>
                             <a
                                 href={pdfUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 className="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 rounded-md flex items-center transition-colors shadow-sm"
-                                title="Download this report as a PDF"
+                                title="Open this report as a PDF in a new tab (download it from there)"
                             >
-                                <FaFilePdf className="mr-1.5" /> PDF
+                                <FaFilePdf className="mr-1.5" /> View PDF
                             </a>
                         </div>
                     </div>

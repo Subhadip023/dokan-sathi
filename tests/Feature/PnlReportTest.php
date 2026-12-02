@@ -108,7 +108,7 @@ class PnlReportTest extends TestCase
         $this->assertSame(['2026-02-01', '2026-02-28'], $calc->previousPeriod('2026-03-01', '2026-03-31'));
     }
 
-    public function test_pdf_downloads(): void
+    public function test_pdf_opens_inline(): void
     {
         $this->sale('2026-12-01', 5, 100);
 
@@ -118,6 +118,8 @@ class PnlReportTest extends TestCase
         $response->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('content-type'));
         $this->assertStringStartsWith('%PDF', $response->getContent());
+        // Opens in the browser's PDF viewer instead of downloading straight away.
+        $this->assertStringStartsWith('inline', $response->headers->get('content-disposition'));
     }
 
     public function test_employee_cannot_see_report_and_bad_dates_are_rejected(): void
