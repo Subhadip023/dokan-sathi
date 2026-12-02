@@ -194,6 +194,56 @@ class StaffPayTest extends TestCase
             );
     }
 
+    public function test_unpaid_salary_and_commission_carry_forward(): void
+    {
+        $this->ravi->update(['pay_start_month' => '2026-10']);
+        $pay = fn (string $period, float $amount) => $this->actingAs($this->owner)->post(route('staff.pay.store'), [
+            'user_id' => $this->ravi->id, 'type' => 'salary', 'period' => $period,
+            'payment_date' => $period.'-28', 'amount' => $amount,
+        ])->assertSessionHasNoErrors();
+
+        $pay('2026-10', 8000);                 // October paid in full
+        $this->sellAs($this->ravi, 10, '2026-11-10'); // November: 40 commission, nothing paid
+
+        $row = fn (string $month) => $this->actingAs($this->owner)->get(route('staff.pay', ['month' => $month]));
+
+        // December: November's 8040 is carried forward.
+        $row('2026-12')->assertInertia(fn (Assert $page) => $page
+            ->where('statement.rows.0.previous_balance', 8040)
+            ->where('statement.rows.0.month_balance', 8000)
+            ->where('statement.rows.0.balance', 16040)
+            ->where('statement.totals.balance', 16040));
+
+        // Paying everything in December clears it; January starts fresh.
+        $pay('2026-12', 16040);
+        $row('2026-12')->assertInertia(fn (Assert $page) => $page->where('statement.rows.0.balance', 0));
+        $row('2027-01')->assertInertia(fn (Assert $page) => $page
+            ->where('statement.rows.0.previous_balance', 0)
+            ->where('statement.rows.0.balance', 8000));
+
+        // Nothing is owed before "Pay from".
+        $row('2026-09')->assertInertia(fn (Assert $page) => $page
+            ->where('statement.rows.0.salary_due', null)
+            ->where('statement.rows.0.balance', 0));
+    }
+
+    public function test_pay_from_defaults_to_this_month_when_pay_is_set(): void
+    {
+        $helper = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'dokan_id' => $this->dokan->id]);
+
+        $this->actingAs($this->owner)->put(route('staff.update', $helper), [
+            'name' => 'Helper', 'email' => $helper->email, 'role' => User::ROLE_EMPLOYEE,
+            'salary_type' => 'monthly', 'salary_amount' => 5000, 'commission_type' => 'none',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(now()->format('Y-m'), $helper->fresh()->pay_start_month);
+
+        $this->actingAs($this->owner)->put(route('staff.update', $helper), [
+            'name' => 'Helper', 'email' => $helper->email, 'role' => User::ROLE_EMPLOYEE,
+            'salary_type' => 'monthly', 'salary_amount' => 5000, 'commission_type' => 'none', 'pay_start_month' => '2026-08',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('2026-08', $helper->fresh()->pay_start_month);
+    }
+
     public function test_total_cost_for_daily_wage_with_bonus(): void
     {
         $this->ravi->update(['salary_type' => 'daily', 'salary_amount' => 400, 'commission_type' => 'none', 'commission_rate' => 0]);

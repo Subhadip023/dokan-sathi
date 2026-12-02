@@ -26,7 +26,9 @@ const shiftMonth = (month, delta) => {
 
 /** Amount still to pay for a payment type, used to pre-fill the Pay form. */
 function suggested(row, type) {
-    if (type === 'salary' && row.salary_due !== null) return Math.max(0, row.salary_due - row.salary_paid - row.advance);
+    // Salary also clears anything unpaid from earlier months.
+    if (type === 'salary' && row.salary_due !== null) return Math.max(0, row.previous_balance + row.salary_due - row.salary_paid - row.advance);
+    if (type === 'salary' && row.previous_balance > 0) return row.previous_balance;
     if (type === 'commission') return Math.max(0, row.commission_due - row.commission_paid);
     return 0;
 }
@@ -42,7 +44,7 @@ function CostBreakdown({ row, type, amount }) {
     const bonusAfter = row.bonus + (type === 'bonus' ? amount : 0);
     const costAfter = salaryAfter + row.commission_due + bonusAfter;
     const paidAfter = row.total_paid + amount;
-    const balanceAfter = Math.round((costAfter - paidAfter) * 100) / 100;
+    const balanceAfter = Math.round((row.previous_balance + costAfter - paidAfter) * 100) / 100;
 
     const line = (label, now, after, strong = false) => (
         <tr className={strong ? 'font-bold border-t border-gray-300' : ''}>
@@ -67,9 +69,10 @@ function CostBreakdown({ row, type, amount }) {
                     {line('Commission', row.commission_due, row.commission_due)}
                     {line('Bonus', row.bonus, bonusAfter)}
                     {line('Total cost', row.total_cost, costAfter, true)}
-                    {line('Paid (incl. advance)', row.total_paid, paidAfter)}
+                    {line('Paid this month (incl. advance)', row.total_paid, paidAfter)}
+                    {row.previous_balance !== 0 && line('Unpaid from earlier months', row.previous_balance, row.previous_balance)}
                     <tr className="font-bold border-t border-gray-300">
-                        <td className="py-1 pr-2 text-gray-700">Balance</td>
+                        <td className="py-1 pr-2 text-gray-700">Total to pay</td>
                         <td className="py-1 px-2 text-right font-mono text-gray-500">{inr(row.balance)}</td>
                         <td className={`py-1 pl-2 text-right font-mono ${balanceAfter < 0 ? 'text-red-600' : balanceAfter > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
                             {inr(balanceAfter)}
@@ -188,7 +191,8 @@ export default function StaffPay({ statement, paymentTypes }) {
                         ['Salary Due', totals.salary_due, 'text-gray-900', 'Monthly salaries'],
                         ['Commission Earned', totals.commission_due, 'text-indigo-700', 'On sales credited to each person'],
                         ['Paid This Month', totals.total_paid, 'text-emerald-700', 'Included in overheads'],
-                        ['Balance to Pay', totals.balance, totals.balance > 0 ? 'text-amber-700' : 'text-gray-900', 'Salary + commission - paid'],
+                        ['Balance to Pay', totals.balance, totals.balance > 0 ? 'text-amber-700' : 'text-gray-900',
+                            totals.previous_balance > 0 ? `incl. ${inr(totals.previous_balance)} from earlier months` : 'Salary + commission - paid'],
                     ].map(([title, value, colour, hint]) => (
                         <div key={title} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
                             <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">{title}</span>
@@ -261,6 +265,11 @@ export default function StaffPay({ statement, paymentTypes }) {
                                         </td>
                                         <td className={`py-3 px-4 text-right font-mono font-bold ${r.balance > 0 ? 'text-amber-700' : r.balance < 0 ? 'text-red-600' : 'text-gray-500'}`}>
                                             {inr(r.balance)}
+                                            {r.previous_balance !== 0 && (
+                                                <span className="block text-[11px] font-sans font-normal text-gray-500">
+                                                    {r.previous_balance > 0 ? `incl. ${inr(r.previous_balance)} unpaid earlier` : `${inr(-r.previous_balance)} overpaid earlier`}
+                                                </span>
+                                            )}
                                             {r.balance < 0 && <span className="block text-[11px] font-sans font-normal">overpaid</span>}
                                         </td>
                                         <td className="py-3 px-4 text-right">
@@ -280,7 +289,8 @@ export default function StaffPay({ statement, paymentTypes }) {
                     <p className="px-5 py-3 text-[11px] text-gray-500 border-t border-gray-100">
                         Commission counts sales with that person as <strong>Sold by</strong>: their own logged-in sales, or sales where you chose them.
                         Sales with no Sold by (including all sales from before this feature) are the owner's. Change it in Sales → view → Sold by.
-                        Advances are deducted from the month's balance. Daily wages are entered as days worked when you pay.
+                        Advances are deducted from the balance. Daily wages are entered as days worked when you pay.
+                        Anything not paid is carried forward to the next month, counting from each person's <em>Pay from</em> month (Staff → edit).
                     </p>
                 </div>
 
