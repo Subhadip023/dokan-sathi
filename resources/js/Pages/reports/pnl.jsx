@@ -1,10 +1,36 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { FaChartLine, FaRupeeSign, FaCalendarAlt, FaPrint, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaTags, FaCalculator } from 'react-icons/fa';
+import { Head, Link, router } from '@inertiajs/react';
+import { FaChartLine, FaPrint, FaArrowUp, FaArrowDown, FaReceipt, FaBoxes, FaCalculator, FaFilePdf, FaBalanceScale, FaWallet, FaCalendarAlt } from 'react-icons/fa';
 import { isLoose, formatQty } from '@/lib/units';
 
-export default function PnLReport({ filters, summary, productPerformance, overheadCosts, stockLosses = [] }) {
+const toLocalDate = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const money = (n) => `${Number(n) < 0 ? '-' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/**
+ * "+12.5% vs prev" badge. For costs a rise is bad, so `costLike` flips the colour.
+ * `change` is null when the previous period was zero (nothing to compare).
+ */
+function ChangeBadge({ change, costLike = false, light = false }) {
+    if (change === null || change === undefined) {
+        return <span className={`text-[11px] ${light ? 'text-white/70' : 'text-gray-400'}`}>no previous data</span>;
+    }
+    const up = change > 0;
+    const good = change === 0 ? null : costLike ? !up : up;
+    const colour = light
+        ? 'text-white'
+        : good === null ? 'text-gray-500' : good ? 'text-emerald-600' : 'text-red-600';
+    return (
+        <span className={`text-[11px] font-semibold inline-flex items-center ${colour}`}>
+            {up ? <FaArrowUp className="mr-0.5" size={9} /> : change < 0 ? <FaArrowDown className="mr-0.5" size={9} /> : null}
+            {up ? '+' : ''}{change}% vs prev
+        </span>
+    );
+}
+
+export default function PnLReport({ filters, summary, comparison, monthly = [], productPerformance, overheadCosts, stockLosses = [] }) {
     const [startDate, setStartDate] = useState(filters.start_date);
     const [endDate, setEndDate] = useState(filters.end_date);
 
@@ -34,8 +60,10 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
             end = new Date(today.getFullYear(), 11, 31);
         }
 
-        const formattedStart = start.toISOString().split('T')[0];
-        const formattedEnd = end.toISOString().split('T')[0];
+        // Format in local time. toISOString() converts to UTC, which in India (UTC+5:30)
+        // turns local midnight into the previous day: "This Year" became 31 Dec – 30 Dec.
+        const formattedStart = toLocalDate(start);
+        const formattedEnd = toLocalDate(end);
 
         setStartDate(formattedStart);
         setEndDate(formattedEnd);
@@ -51,7 +79,19 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
         window.print();
     };
 
+    const goToPeriod = (start, end) => {
+        setStartDate(start);
+        setEndDate(end);
+        router.get(route('reports.pnl'), { start_date: start, end_date: end }, { preserveState: true });
+    };
+
+    // Uses the period actually shown (filters), not unsaved edits in the date inputs.
+    const pdfUrl = route('reports.pnl.pdf', { start_date: filters.start_date, end_date: filters.end_date });
+
     const isProfit = summary.netProfit >= 0;
+    const changes = comparison?.changes || {};
+    const maxMonthRevenue = Math.max(1, ...monthly.map((m) => m.totalRevenue));
+    const maxMonthNet = Math.max(1, ...monthly.map((m) => Math.abs(m.netProfit)));
 
     return (
         <AuthenticatedLayout header="Profit & Loss Statement">
@@ -127,6 +167,13 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                             >
                                 <FaPrint className="mr-1.5" /> Print
                             </button>
+                            <a
+                                href={pdfUrl}
+                                className="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-2 rounded-md flex items-center transition-colors shadow-sm"
+                                title="Download this report as a PDF"
+                            >
+                                <FaFilePdf className="mr-1.5" /> PDF
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -144,6 +191,7 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Total Revenue</span>
                         <h3 className="text-2xl font-bold text-gray-900 mt-1">₹{summary.totalRevenue.toLocaleString()}</h3>
                         <span className="text-[11px] text-gray-400 mt-1 block">Gross Sales Inflow</span>
+                        <ChangeBadge change={changes.totalRevenue} />
                     </div>
 
                     {/* COGS Card */}
@@ -151,6 +199,7 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">COGS (Stock Cost)</span>
                         <h3 className="text-2xl font-bold text-amber-700 mt-1">₹{summary.totalCogs.toLocaleString()}</h3>
                         <span className="text-[11px] text-gray-400 mt-1 block">Cost of Goods Sold</span>
+                        <ChangeBadge change={changes.totalCogs} costLike />
                     </div>
 
                     {/* Gross Profit Card */}
@@ -158,6 +207,7 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Gross Profit</span>
                         <h3 className="text-2xl font-bold text-indigo-700 mt-1">₹{summary.grossProfit.toLocaleString()}</h3>
                         <span className="text-[11px] text-indigo-600 font-medium mt-1 block">Gross Margin: {summary.grossMargin}%</span>
+                        <ChangeBadge change={changes.grossProfit} />
                     </div>
 
                     {/* Overhead Costs Card */}
@@ -165,6 +215,7 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block">Overhead Costs</span>
                         <h3 className="text-2xl font-bold text-red-600 mt-1">₹{summary.totalOverhead.toLocaleString()}</h3>
                         <span className="text-[11px] text-gray-400 mt-1 block">Operating Expenses</span>
+                        <ChangeBadge change={changes.totalOverhead} costLike />
                     </div>
 
                     {/* Net Profit / Loss Card */}
@@ -175,6 +226,7 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                             ₹{Math.abs(summary.netProfit).toLocaleString()}
                         </h3>
                         <span className="text-[11px] text-emerald-100 font-medium mt-1 block">Net Margin: {summary.netMargin}%</span>
+                        <ChangeBadge change={changes.netProfit} light />
                     </div>
                 </div>
 
@@ -231,6 +283,173 @@ export default function PnLReport({ filters, summary, productPerformance, overhe
                         </table>
                     </div>
                 </div>
+
+                {/* Cash View: profit on paper vs money actually received */}
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-6 overflow-hidden break-inside-avoid">
+                    <div className="p-5 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+                        <h2 className="text-base font-bold text-gray-900 flex items-center uppercase tracking-wider">
+                            <FaWallet className="mr-2 text-indigo-600" /> Cash View: Collected vs Due
+                        </h2>
+                        {summary.due > 0 && (
+                            <Link href={route('sales.due')} className="text-xs font-semibold text-indigo-600 hover:underline print:hidden">
+                                See due invoices →
+                            </Link>
+                        )}
+                    </div>
+                    <div className="p-5">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                            <div>
+                                <span className="text-xs font-semibold text-gray-500 uppercase block">Collected</span>
+                                <span className="text-xl font-bold text-emerald-700">{money(summary.collected)}</span>
+                                <span className="block"><ChangeBadge change={changes.collected} /></span>
+                            </div>
+                            <div>
+                                <span className="text-xs font-semibold text-gray-500 uppercase block">Still Due from Customers</span>
+                                <span className="text-xl font-bold text-amber-700">{money(summary.due)}</span>
+                                <span className="block"><ChangeBadge change={changes.due} costLike /></span>
+                            </div>
+                            <div>
+                                <span className="text-xs font-semibold text-gray-500 uppercase block">Profit if Dues Are Never Paid</span>
+                                <span className={`text-xl font-bold ${summary.cashNetProfit >= 0 ? 'text-gray-900' : 'text-red-700'}`}>
+                                    {money(summary.cashNetProfit)}
+                                </span>
+                                <span className="text-[11px] text-gray-400 block">Net profit minus dues</span>
+                            </div>
+                        </div>
+                        <div className="w-full h-3 bg-amber-100 rounded-full overflow-hidden">
+                            <div className="h-3 bg-emerald-500" style={{ width: `${Math.min(100, summary.collectedPercent)}%` }} />
+                        </div>
+                        <p className="text-xs text-gray-500 mt-2">
+                            {summary.collectedPercent}% of this period's sales collected so far.
+                            {summary.due > summary.netProfit && summary.due > 0 && (
+                                <span className="text-red-600 font-semibold"> Your dues are bigger than your profit. Collect before you sell more on credit.</span>
+                            )}
+                        </p>
+                    </div>
+                </div>
+
+                {/* Comparison with the previous period */}
+                {comparison && (
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-6 overflow-hidden break-inside-avoid">
+                        <div className="p-5 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+                            <h2 className="text-base font-bold text-gray-900 flex items-center uppercase tracking-wider">
+                                <FaBalanceScale className="mr-2 text-indigo-600" /> Compared with Previous Period
+                            </h2>
+                            <span className="text-xs font-mono text-gray-500">prev: {comparison.start_date} ~ {comparison.end_date}</span>
+                        </div>
+                        <div className="p-5 overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr className="border-b border-gray-200 text-xs font-semibold uppercase text-gray-500">
+                                        <th className="py-2 px-4">Line Item</th>
+                                        <th className="py-2 px-4 text-right">This Period</th>
+                                        <th className="py-2 px-4 text-right">Previous</th>
+                                        <th className="py-2 px-4 text-right">Change</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                    {[
+                                        ['Revenue', 'totalRevenue', false],
+                                        ['Cost of Goods Sold', 'totalCogs', true],
+                                        ['Gross Profit', 'grossProfit', false],
+                                        ['Overheads', 'totalOverhead', true],
+                                        ['Stock Loss', 'damagedStockLoss', true],
+                                        ['Net Profit', 'netProfit', false],
+                                        ['Collected', 'collected', false],
+                                        ['Due', 'due', true],
+                                    ].map(([label, key, costLike]) => (
+                                        <tr key={key} className={key === 'netProfit' ? 'font-bold bg-gray-50' : ''}>
+                                            <td className="py-2 px-4 text-gray-800">{label}</td>
+                                            <td className="py-2 px-4 text-right font-mono">{money(summary[key])}</td>
+                                            <td className="py-2 px-4 text-right font-mono text-gray-500">{money(comparison.summary[key])}</td>
+                                            <td className="py-2 px-4 text-right"><ChangeBadge change={changes[key]} costLike={costLike} /></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
+
+                {/* Month-by-month: is the business growing or shrinking? */}
+                {monthly.length > 0 && (
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-6 overflow-hidden break-inside-avoid">
+                        <div className="p-5 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+                            <h2 className="text-base font-bold text-gray-900 flex items-center uppercase tracking-wider">
+                                <FaCalendarAlt className="mr-2 text-indigo-600" /> Month by Month (last 12 months)
+                            </h2>
+                            <span className="text-xs text-gray-500 print:hidden">Click a month to open it</span>
+                        </div>
+                        <div className="p-5 overflow-x-auto">
+                            {/* Simple bars: revenue (grey) and net profit (green/red) per month */}
+                            <div className="flex items-end gap-2 h-32 mb-2 min-w-max">
+                                {monthly.map((m) => (
+                                    <button
+                                        key={m.month}
+                                        type="button"
+                                        onClick={() => goToPeriod(m.start_date, m.end_date)}
+                                        className="flex items-end gap-0.5 w-14 h-full group"
+                                        title={`${m.label}: revenue ${money(m.totalRevenue)}, net ${money(m.netProfit)}`}
+                                    >
+                                        <div className="w-1/2 bg-gray-300 group-hover:bg-gray-400 rounded-t" style={{ height: `${(m.totalRevenue / maxMonthRevenue) * 100}%` }} />
+                                        <div
+                                            className={`w-1/2 rounded-t ${m.netProfit >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
+                                            style={{ height: `${(Math.abs(m.netProfit) / maxMonthNet) * 100}%` }}
+                                        />
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="flex gap-4 text-[11px] text-gray-500 mb-4">
+                                <span className="flex items-center"><span className="w-3 h-3 bg-gray-300 mr-1 rounded-sm" /> Revenue</span>
+                                <span className="flex items-center"><span className="w-3 h-3 bg-emerald-500 mr-1 rounded-sm" /> Net profit</span>
+                                <span className="flex items-center"><span className="w-3 h-3 bg-red-500 mr-1 rounded-sm" /> Net loss</span>
+                            </div>
+
+                            <table className="w-full text-xs min-w-max border rounded-lg overflow-hidden">
+                                <thead>
+                                    <tr className="bg-gray-100 font-medium text-gray-900 uppercase">
+                                        <th className="py-2 px-3 text-left">Line Item</th>
+                                        {monthly.map((m) => (
+                                            <th key={m.month} className="py-2 px-3 text-right">
+                                                <button type="button" onClick={() => goToPeriod(m.start_date, m.end_date)} className="hover:text-indigo-600 hover:underline">
+                                                    {m.label}
+                                                </button>
+                                            </th>
+                                        ))}
+                                        <th className="py-2 px-3 text-right">12-Month Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100 font-mono">
+                                    {[
+                                        ['Revenue', 'totalRevenue', 'text-gray-900'],
+                                        ['COGS', 'totalCogs', 'text-gray-600'],
+                                        ['Gross Profit', 'grossProfit', 'text-indigo-700'],
+                                        ['Overheads', 'totalOverhead', 'text-gray-600'],
+                                        ['Stock Loss', 'damagedStockLoss', 'text-gray-600'],
+                                        ['Net Profit', 'netProfit', ''],
+                                        ['Due', 'due', 'text-amber-700'],
+                                    ].map(([label, key, colour]) => {
+                                        const total = monthly.reduce((s, m) => s + m[key], 0);
+                                        const isNet = key === 'netProfit';
+                                        return (
+                                            <tr key={key} className={isNet ? 'font-bold bg-gray-50' : ''}>
+                                                <td className="py-2 px-3 font-sans text-gray-800">{label}</td>
+                                                {monthly.map((m) => (
+                                                    <td key={m.month} className={`py-2 px-3 text-right ${isNet ? (m[key] >= 0 ? 'text-emerald-700' : 'text-red-700') : colour}`}>
+                                                        {m[key] === 0 ? '–' : money(m[key])}
+                                                    </td>
+                                                ))}
+                                                <td className={`py-2 px-3 text-right font-bold ${isNet ? (total >= 0 ? 'text-emerald-700' : 'text-red-700') : colour}`}>
+                                                    {money(total)}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
 
                 {/* Product Profitability Breakdown */}
                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-6 overflow-hidden">

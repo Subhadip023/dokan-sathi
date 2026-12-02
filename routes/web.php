@@ -64,6 +64,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('licenses', LicenseController::class)->except(['create', 'edit', 'show']);
     Route::resource('investments', InvestmentController::class)->except(['create', 'edit', 'show']);
     Route::get('/reports/pnl', [ReportController::class, 'pnl'])->name('reports.pnl');
+    Route::get('/reports/pnl/pdf', [ReportController::class, 'pnlPdf'])->name('reports.pnl.pdf');
     Route::get('/seed-products', DemoController::class)->name('products.seed');
 });
 
