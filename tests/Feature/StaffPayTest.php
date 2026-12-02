@@ -73,32 +73,42 @@ class StaffPayTest extends TestCase
         $this->actingAs($this->owner)->get(route('staff.pay', ['month' => '2026-12']))
             ->assertInertia(fn (Assert $page) => $page->where('statement.rows.0.commission_due', 40));
 
-        // Owner can clear the credit afterwards ("No staff"), but can't credit themselves.
-        $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => null])
-            ->assertSessionHasNoErrors();
-        $this->assertNull($sale->fresh()->sold_by);
-
+        // Owner can move the credit back to themselves: stored as NULL (= owner).
         $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => $this->owner->id])
-            ->assertSessionHasErrors('sold_by');
+            ->assertSessionHasNoErrors();
         $this->assertNull($sale->fresh()->sold_by);
     }
 
-    public function test_owner_sales_are_credited_to_no_staff_and_owner_is_not_in_picker(): void
+    public function test_owner_earns_salary_and_commission_on_sales_without_sold_by(): void
     {
-        $this->sellAs($this->owner, 2);
-        $this->assertNull(Sale::latest('id')->first()->sold_by);
-
-        $this->actingAs($this->owner)->get(route('sales.create'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->has('staff', 1)
-                ->where('staff.0.id', $this->ravi->id));
-
-        // Commission can't be set on the owner.
+        // Owner sets pay for themselves: salary and commission.
         $this->actingAs($this->owner)->put(route('staff.update', $this->owner), [
             'name' => $this->owner->name, 'email' => $this->owner->email, 'role' => User::ROLE_ADMIN,
-            'salary_type' => 'none', 'commission_type' => 'profit', 'commission_rate' => 20,
+            'salary_type' => 'monthly', 'salary_amount' => 10000,
+            'commission_type' => 'profit', 'commission_rate' => 20,
         ])->assertSessionHasNoErrors();
-        $this->assertSame('none', $this->owner->fresh()->commission_type);
+        $this->assertSame('profit', $this->owner->fresh()->commission_type);
+
+        // Owner's own sale (no Sold by) + an old sale with no seller: both are the owner's.
+        $this->sellAs($this->owner, 2);                         // 200 revenue, 80 profit
+        $this->assertNull(Sale::latest('id')->first()->sold_by);
+        Sale::latest('id')->first()->replicate()->fill(['sold_by' => null])->save(); // another 80 profit
+        // Ravi's sale is not the owner's.
+        $this->sellAs($this->ravi, 10);                         // 400 profit
+
+        $this->actingAs($this->owner)->get(route('staff.pay', ['month' => '2026-12']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('statement.rows', 2)
+                ->where('statement.rows.0.id', $this->owner->id)
+                ->where('statement.rows.0.sales_profit', 160)
+                ->where('statement.rows.0.salary_due', 10000)
+                ->where('statement.rows.0.commission_due', 32) // 20% of 160
+                ->where('statement.rows.1.id', $this->ravi->id)
+                ->where('statement.rows.1.commission_due', 40));
+
+        // Owner is the empty option in the picker, not listed again.
+        $this->actingAs($this->owner)->get(route('sales.create'))
+            ->assertInertia(fn (Assert $page) => $page->has('staff', 1)->where('staff.0.id', $this->ravi->id));
     }
 
     public function test_cleanup_migration_uncredits_owner_sales(): void

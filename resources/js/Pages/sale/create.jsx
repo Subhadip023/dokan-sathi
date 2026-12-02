@@ -34,7 +34,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
         dokan_id: current_dokan?.id,
         sale_date: getTodayDate(),
         customer_id: '',
-        // Staff credited with this sale (commission). '' = no staff, the owner's own sale.
+        // Staff credited with this sale (commission). '' = the owner.
         sold_by: '',
         order_discount: 0,
         payment_status: 'full_paid',
@@ -555,7 +555,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                     onChange={(e) => setData('sold_by', e.target.value)}
                                                     className="block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm"
                                                 >
-                                                    <option value="">No staff (my own sale)</option>
+                                                    <option value="">Owner (me)</option>
                                                     {staff.map((s) => (
                                                         <option key={s.id} value={s.id}>
                                                             {s.name}{s.earns_commission ? ' · earns commission' : ''}

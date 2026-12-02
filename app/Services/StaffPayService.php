@@ -31,22 +31,22 @@ class StaffPayService
     }
 
     /**
-     * Who gets credit for a sale. "Sold by" is for staff only: the store owner never earns commission.
+     * Who gets credit for a sale. NULL means the owner (a sale with no "Sold by" is the owner's sale).
      * - Employees are always credited themselves, whatever they send.
-     * - The owner can credit any staff member (e.g. a helper who never logs in), or nobody (null).
+     * - The owner can credit any staff member (e.g. a helper who never logs in), or themselves (null).
      */
     public function resolveSeller(User $actor, Dokan $dokan, mixed $requested): ?int
     {
         if ($actor->isEmployee()) {
             return $actor->id;
         }
-        if ($requested === null || $requested === '') {
-            return null;
+        if ($requested === null || $requested === '' || (int) $requested === (int) $dokan->owner_id) {
+            return null; // the owner
         }
 
         $seller = User::find((int) $requested);
-        if (! $seller || ! $this->belongsToDokan($seller, $dokan) || $this->isOwnerOf($seller, $dokan)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['sold_by' => 'Choose a staff member of this store (not the owner).']);
+        if (! $seller || ! $this->belongsToDokan($seller, $dokan)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['sold_by' => 'Choose a staff member of this store.']);
         }
 
         return $seller->id;
@@ -57,7 +57,7 @@ class StaffPayService
         return (int) $user->id === (int) $dokan->owner_id;
     }
 
-    /** Staff list for "Sold by" pickers: everyone except the store owner. */
+    /** Staff list for "Sold by" pickers; the owner is the empty option (NULL). */
     public function pickerOptions(Dokan $dokan): array
     {
         return $this->staffOf($dokan)
@@ -82,11 +82,11 @@ class StaffPayService
         $start = Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
+        // A sale with no "Sold by" is the owner's own sale.
         $sales = Sale::where('dokan_id', $dokan->id)
-            ->whereNotNull('sold_by')
             ->whereBetween('sale_date', [$start->toDateString(), $end->toDateString()])
             ->get()
-            ->groupBy('sold_by');
+            ->groupBy(fn (Sale $s) => $s->sold_by ?? $dokan->owner_id);
 
         $payments = StaffPayment::with('user:id,name')
             ->where('dokan_id', $dokan->id)

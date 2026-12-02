@@ -222,7 +222,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                     </div>
                     <p className="px-5 py-3 text-[11px] text-gray-500 border-t border-gray-100">
                         Commission counts sales with that person as <strong>Sold by</strong>: their own logged-in sales, or sales where you chose them.
-                        The owner's own sales and sales from before this feature have no staff, so they earn no commission. Fix old invoices in Sales → view → Sold by.
+                        Sales with no Sold by (including all sales from before this feature) are the owner's. Change it in Sales → view → Sold by.
                         Advances are deducted from the month's balance. Daily wages are entered as days worked when you pay.
                     </p>
                 </div>
