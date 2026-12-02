@@ -12,7 +12,7 @@ import { MdDeleteOutline } from 'react-icons/md';
 import debounce from 'lodash/debounce';
 import { isLoose, formatQty, perUnit } from '@/lib/units';
 
-export default function SaleIndex({ invoices, summary, products, customers, filters, isDueOnly = false }) {
+export default function SaleIndex({ invoices, summary, products, customers, filters, isDueOnly = false, staff = [] }) {
     const current_dokan = usePage().props.auth.current_dokan;
     const user = usePage().props.auth.user;
     const isOwner = (user?.role ?? 1) === 1;
@@ -24,6 +24,20 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
     const [expandedInvoiceId, setExpandedInvoiceId] = useState(null);
+
+    // Owner can change who is credited with an invoice (commission).
+    const changeSoldBy = (invoice, soldBy) => {
+        router.patch(route('sales.sold-by'), { sale_ids: invoice.sale_ids, sold_by: soldBy || null }, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                const s = staff.find((m) => String(m.id) === String(soldBy));
+                setSelectedInvoice({ ...invoice, sold_by: soldBy ? Number(soldBy) : null, sold_by_name: s ? s.name : null });
+                toast.success('Sold-by updated');
+            },
+            onError: (e) => toast.error(e.sold_by || 'Could not update sold-by'),
+        });
+    };
 
     const paymentForm = useForm({
         sale_ids: [],
@@ -274,6 +288,22 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                 </span>
                                 {selectedInvoice.customer?.phone && (
                                     <span className="text-gray-500 block">{selectedInvoice.customer.phone}</span>
+                                )}
+                            </div>
+                            <div>
+                                <span className="text-gray-500 font-medium block">Sold by</span>
+                                {isOwner && staff.length > 0 ? (
+                                    <select
+                                        value={selectedInvoice.sold_by ?? ''}
+                                        onChange={(e) => changeSoldBy(selectedInvoice, e.target.value)}
+                                        className="mt-0.5 border-gray-300 rounded-md text-xs py-1 pr-8 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                        title="Who gets credit (commission) for this sale"
+                                    >
+                                        <option value="">Not set</option>
+                                        {staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                    </select>
+                                ) : (
+                                    <span className="font-bold text-gray-900 text-sm">{selectedInvoice.sold_by_name || 'Not set'}</span>
                                 )}
                             </div>
                             <div className="text-right">

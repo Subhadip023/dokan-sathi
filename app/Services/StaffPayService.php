@@ -30,6 +30,35 @@ class StaffPayService
             ->get();
     }
 
+    /**
+     * Who gets credit for a sale. Employees are always credited themselves; the owner can
+     * credit any staff member (e.g. a helper who never logs in). Null means the current user.
+     */
+    public function resolveSeller(User $actor, Dokan $dokan, mixed $requested): int
+    {
+        if ($actor->isEmployee() || $requested === null || $requested === '') {
+            return $actor->id;
+        }
+
+        $seller = User::find((int) $requested);
+        if (! $seller || ! $this->belongsToDokan($seller, $dokan)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['sold_by' => 'Choose a staff member of this store.']);
+        }
+
+        return $seller->id;
+    }
+
+    /** Minimal staff list for "Sold by" pickers. */
+    public function pickerOptions(Dokan $dokan): array
+    {
+        return $this->staffOf($dokan)
+            ->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'earns_commission' => ($u->commission_type ?? User::COMMISSION_NONE) !== User::COMMISSION_NONE,
+            ])->values()->all();
+    }
+
     public function belongsToDokan(User $user, Dokan $dokan): bool
     {
         return (int) $user->dokan_id === (int) $dokan->id || (int) $user->id === (int) $dokan->owner_id;

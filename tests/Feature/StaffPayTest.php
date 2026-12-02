@@ -58,6 +58,54 @@ class StaffPayTest extends TestCase
         $this->assertSame($this->ravi->id, (int) Sale::latest('id')->first()->sold_by);
     }
 
+    public function test_owner_can_credit_a_sale_to_staff_who_does_not_log_in(): void
+    {
+        $this->actingAs($this->owner)->post(route('sales.store'), [
+            'dokan_id' => $this->dokan->id, 'sale_date' => '2026-12-05', 'payment_status' => 'full_paid',
+            'sold_by' => $this->ravi->id,
+            'items' => [['product_id' => $this->envelope->id, 'qty' => 10, 'rate' => 100, 'discount' => 0]],
+        ])->assertSessionHasNoErrors();
+
+        $sale = Sale::latest('id')->firstOrFail();
+        $this->assertSame($this->ravi->id, (int) $sale->sold_by);
+
+        // Commission goes to Ravi: 10% of 400 profit.
+        $this->actingAs($this->owner)->get(route('staff.pay', ['month' => '2026-12']))
+            ->assertInertia(fn (Assert $page) => $page->where('statement.rows.0.commission_due', 40));
+
+        // Owner can move the credit afterwards (e.g. sales entered before choosing).
+        $this->actingAs($this->owner)->patch(route('sales.sold-by'), ['sale_ids' => [$sale->id], 'sold_by' => $this->owner->id])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($this->owner->id, (int) $sale->fresh()->sold_by);
+    }
+
+    public function test_employee_cannot_credit_someone_else_and_strangers_are_rejected(): void
+    {
+        $colleague = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'dokan_id' => $this->dokan->id]);
+
+        // An employee's sale is always theirs, whatever they send.
+        $this->actingAs($this->ravi)->post(route('sales.store'), [
+            'dokan_id' => $this->dokan->id, 'sale_date' => '2026-12-05', 'payment_status' => 'full_paid',
+            'sold_by' => $colleague->id,
+            'items' => [['product_id' => $this->envelope->id, 'qty' => 1, 'rate' => 100, 'discount' => 0]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($this->ravi->id, (int) Sale::latest('id')->first()->sold_by);
+
+        // Employees can't change sold-by on invoices.
+        $this->actingAs($this->ravi)->patch(route('sales.sold-by'), ['sale_ids' => [Sale::latest('id')->first()->id], 'sold_by' => $colleague->id])
+            ->assertForbidden();
+
+        // Owner can't credit someone from another store.
+        $otherOwner = User::factory()->create();
+        $other = Dokan::create(['name' => 'Other', 'owner_id' => $otherOwner->id]);
+        $stranger = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'dokan_id' => $other->id]);
+        $this->actingAs($this->owner)->post(route('sales.store'), [
+            'dokan_id' => $this->dokan->id, 'sale_date' => '2026-12-05', 'payment_status' => 'full_paid',
+            'sold_by' => $stranger->id,
+            'items' => [['product_id' => $this->envelope->id, 'qty' => 1, 'rate' => 100, 'discount' => 0]],
+        ])->assertSessionHasErrors('sold_by');
+    }
+
     public function test_statement_commission_payments_and_overheads(): void
     {
         // Ravi sells 10 x 100 = 1000 revenue, 400 gross profit -> 10% commission = 40.

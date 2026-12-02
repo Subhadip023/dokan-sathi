@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sales/due', [SaleController::class, 'dueInvoices'])->name('sales.due');
     Route::get('/sales/invoice/pdf', [SaleController::class, 'downloadInvoice'])->name('sales.invoice.pdf');
     Route::patch('/sales/payment-status', [SaleController::class, 'updatePaymentStatus'])->name('sales.payment-status');
+    Route::patch('/sales/sold-by', [SaleController::class, 'updateSoldBy'])->name('sales.sold-by');
     Route::resource('sales', SaleController::class);
     Route::resource('overhead-costs', OverheadCostController::class);
     Route::resource('stock-adjustments', StockAdjustmentController::class)->only(['index', 'store', 'destroy']);
