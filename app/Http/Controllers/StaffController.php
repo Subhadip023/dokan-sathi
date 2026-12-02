@@ -99,12 +99,6 @@ class StaffController extends Controller
             'role' => $validated['role'],
         ] + $this->payData($validated);
 
-        // The owner doesn't earn commission on their own shop.
-        if ((int) $staff->id === (int) $dokan->owner_id) {
-            $updateData['commission_type'] = User::COMMISSION_NONE;
-            $updateData['commission_rate'] = 0;
-        }
-
         if (!empty($validated['password'])) {
             $updateData['password'] = Hash::make($validated['password']);
         }

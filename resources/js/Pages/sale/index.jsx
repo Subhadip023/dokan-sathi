@@ -299,11 +299,11 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                         className="mt-0.5 border-gray-300 rounded-md text-xs py-1 pr-8 shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
                                         title="Who gets credit (commission) for this sale"
                                     >
-                                        <option value="">No staff (owner's sale)</option>
+                                        <option value="">Owner</option>
                                         {staff.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                                     </select>
                                 ) : (
-                                    <span className="font-bold text-gray-900 text-sm">{selectedInvoice.sold_by_name || 'No staff'}</span>
+                                    <span className="font-bold text-gray-900 text-sm">{selectedInvoice.sold_by_name || 'Owner'}</span>
                                 )}
                             </div>
                             <div className="text-right">

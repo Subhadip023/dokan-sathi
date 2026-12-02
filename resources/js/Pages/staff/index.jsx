@@ -26,7 +26,7 @@ import {
 const selectClass = 'mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm';
 
 /** Salary & commission inputs, shared by the Add and Edit forms. */
-function PayFields({ form, prefix, isOwner = false }) {
+function PayFields({ form, prefix }) {
     const { data, setData, errors } = form;
     return (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
@@ -55,7 +55,6 @@ function PayFields({ form, prefix, isOwner = false }) {
                     />
                     <InputError message={errors.salary_amount} className="mt-1" />
                 </div>
-                {!isOwner && (<>
                 <div>
                     <InputLabel htmlFor={`${prefix}_commission_type`} value="Commission" />
                     <select id={`${prefix}_commission_type`} className={selectClass} value={data.commission_type} onChange={(e) => setData('commission_type', e.target.value)}>
@@ -77,11 +76,7 @@ function PayFields({ form, prefix, isOwner = false }) {
                     />
                     <InputError message={errors.commission_rate} className="mt-1" />
                 </div>
-                </>)}
             </div>
-            {isOwner && (
-                <p className="text-[11px] text-gray-500">The store owner doesn't earn commission on their own shop.</p>
-            )}
             {data.commission_type !== 'none' && (
                 <p className="text-[11px] text-gray-500">
                     Commission counts only the sales this person records while logged in.
@@ -479,7 +474,7 @@ export default function StaffIndex({ staff, dokan }) {
                         <InputError message={editForm.errors.role} className="mt-1" />
                     </div>
 
-                    <PayFields form={editForm} prefix="edit" isOwner={editingStaff?.id === dokan.owner_id} />
+                    <PayFields form={editForm} prefix="edit" />
 
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <SecondaryButton type="button" onClick={() => setEditingStaff(null)}>
