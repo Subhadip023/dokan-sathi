@@ -119,6 +119,11 @@ class StaffPayService
             $bonus = $sum(StaffPayment::TYPE_BONUS);
 
             $salaryLeft = $salaryDue === null ? 0 : $salaryDue - $salaryPaid;
+
+            // What this person costs the shop this month: salary earned + commission + bonus.
+            // An advance is part of the salary, not extra. Daily wage: what was paid is what was earned.
+            $salaryEarned = $salaryDue ?? $salaryPaid;
+            $totalCost = round($salaryEarned + $commissionDue + $bonus, 2);
             $balance = round($salaryLeft + ($commissionDue - $commissionPaid) - $advance, 2);
 
             return [
@@ -140,6 +145,8 @@ class StaffPayService
                 'advance' => $advance,
                 'bonus' => $bonus,
                 'total_paid' => round($salaryPaid + $commissionPaid + $advance + $bonus, 2),
+                'salary_earned' => round($salaryEarned, 2),
+                'total_cost' => $totalCost,
                 'balance' => $balance,
             ];
         })
@@ -165,6 +172,7 @@ class StaffPayService
                 'salary_due' => round($rows->sum(fn ($r) => $r['salary_due'] ?? 0), 2),
                 'commission_due' => round($rows->sum('commission_due'), 2),
                 'total_paid' => round($rows->sum('total_paid'), 2),
+                'total_cost' => round($rows->sum('total_cost'), 2),
                 'balance' => round($rows->sum('balance'), 2),
             ],
         ];

@@ -188,8 +188,29 @@ class StaffPayTest extends TestCase
                 ->where('statement.rows.0.advance', 3000)
                 ->where('statement.rows.0.salary_paid', 5000)
                 ->where('statement.rows.0.balance', 40) // 8000 + 40 - 5000 - 3000
+                ->where('statement.rows.0.total_cost', 8040) // salary + commission
+                ->where('statement.totals.total_cost', 8040)
                 ->has('statement.payments', 2)
             );
+    }
+
+    public function test_total_cost_for_daily_wage_with_bonus(): void
+    {
+        $this->ravi->update(['salary_type' => 'daily', 'salary_amount' => 400, 'commission_type' => 'none', 'commission_rate' => 0]);
+
+        foreach ([['salary', 2000, '5 days'], ['bonus', 500, null], ['advance', 300, null]] as [$type, $amount, $note]) {
+            $this->actingAs($this->owner)->post(route('staff.pay.store'), [
+                'user_id' => $this->ravi->id, 'type' => $type, 'period' => '2026-12',
+                'payment_date' => '2026-12-28', 'amount' => $amount, 'note' => $note,
+            ])->assertSessionHasNoErrors();
+        }
+
+        $this->actingAs($this->owner)->get(route('staff.pay', ['month' => '2026-12']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('statement.rows.0.salary_earned', 2000)   // daily: what was paid
+                ->where('statement.rows.0.total_cost', 2500)      // 2000 salary + 500 bonus; advance isn't extra
+                ->where('statement.rows.0.total_paid', 2800)
+                ->where('statement.rows.0.balance', -300));       // advance not yet covered by days worked
     }
 
     public function test_deleting_payment_or_its_overhead_keeps_both_in_step(): void

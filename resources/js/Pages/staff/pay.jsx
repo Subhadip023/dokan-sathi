@@ -31,6 +31,57 @@ function suggested(row, type) {
     return 0;
 }
 
+/**
+ * This month's full cost of one person, and how it looks after the payment being entered.
+ * Mirrors StaffPayService: cost = salary earned + commission + bonus; advance is part of salary.
+ */
+function CostBreakdown({ row, type, amount }) {
+    const daily = row.salary_type === 'daily';
+    const salaryNow = row.salary_earned;
+    const salaryAfter = daily && type === 'salary' ? salaryNow + amount : salaryNow;
+    const bonusAfter = row.bonus + (type === 'bonus' ? amount : 0);
+    const costAfter = salaryAfter + row.commission_due + bonusAfter;
+    const paidAfter = row.total_paid + amount;
+    const balanceAfter = Math.round((costAfter - paidAfter) * 100) / 100;
+
+    const line = (label, now, after, strong = false) => (
+        <tr className={strong ? 'font-bold border-t border-gray-300' : ''}>
+            <td className="py-1 pr-2 text-gray-700">{label}</td>
+            <td className="py-1 px-2 text-right font-mono text-gray-500">{inr(now)}</td>
+            <td className="py-1 pl-2 text-right font-mono text-gray-900">{inr(after)}</td>
+        </tr>
+    );
+
+    return (
+        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs">
+            <table className="w-full">
+                <thead>
+                    <tr className="text-[10px] uppercase text-gray-500">
+                        <th className="text-left font-semibold pb-1">{row.name}: this month</th>
+                        <th className="text-right font-semibold pb-1 px-2">Now</th>
+                        <th className="text-right font-semibold pb-1 pl-2">After this payment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {line(daily ? 'Salary (days paid)' : 'Salary', salaryNow, salaryAfter)}
+                    {line('Commission', row.commission_due, row.commission_due)}
+                    {line('Bonus', row.bonus, bonusAfter)}
+                    {line('Total cost', row.total_cost, costAfter, true)}
+                    {line('Paid (incl. advance)', row.total_paid, paidAfter)}
+                    <tr className="font-bold border-t border-gray-300">
+                        <td className="py-1 pr-2 text-gray-700">Balance</td>
+                        <td className="py-1 px-2 text-right font-mono text-gray-500">{inr(row.balance)}</td>
+                        <td className={`py-1 pl-2 text-right font-mono ${balanceAfter < 0 ? 'text-red-600' : balanceAfter > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                            {inr(balanceAfter)}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            {balanceAfter < 0 && <p className="text-red-600 mt-1">This pays more than {row.name} has earned this month.</p>}
+        </div>
+    );
+}
+
 export default function StaffPay({ statement, paymentTypes }) {
     const { month, label, rows, payments, totals } = statement;
     const [paying, setPaying] = useState(null);
@@ -131,10 +182,11 @@ export default function StaffPay({ statement, paymentTypes }) {
                 )}
 
                 {/* Totals */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                     {[
+                        ['Total Staff Cost', totals.total_cost, 'text-gray-900', 'Salary + commission + bonus'],
                         ['Salary Due', totals.salary_due, 'text-gray-900', 'Monthly salaries'],
-                        ['Commission Earned', totals.commission_due, 'text-indigo-700', 'On sales recorded by staff'],
+                        ['Commission Earned', totals.commission_due, 'text-indigo-700', 'On sales credited to each person'],
                         ['Paid This Month', totals.total_paid, 'text-emerald-700', 'Included in overheads'],
                         ['Balance to Pay', totals.balance, totals.balance > 0 ? 'text-amber-700' : 'text-gray-900', 'Salary + commission - paid'],
                     ].map(([title, value, colour, hint]) => (
@@ -159,6 +211,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                                     <th className="py-3 px-4">Their Sales</th>
                                     <th className="py-3 px-4 text-right">Salary Due</th>
                                     <th className="py-3 px-4 text-right">Commission</th>
+                                    <th className="py-3 px-4 text-right">Total Cost</th>
                                     <th className="py-3 px-4 text-right">Paid</th>
                                     <th className="py-3 px-4 text-right">Balance</th>
                                     <th className="py-3 px-4 text-right"></th>
@@ -166,7 +219,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                                 {rows.length === 0 && (
-                                    <tr><td colSpan="7" className="py-8 text-center text-gray-500">No staff yet.</td></tr>
+                                    <tr><td colSpan="8" className="py-8 text-center text-gray-500">No staff yet.</td></tr>
                                 )}
                                 {rows.map((r) => (
                                     <tr key={r.id} className="hover:bg-gray-50/70 align-top">
@@ -191,6 +244,10 @@ export default function StaffPay({ statement, paymentTypes }) {
                                         </td>
                                         <td className="py-3 px-4 text-right font-mono text-indigo-700">
                                             {r.commission_type === 'none' ? '–' : inr(r.commission_due)}
+                                        </td>
+                                        <td className="py-3 px-4 text-right font-mono font-semibold text-gray-900">
+                                            {inr(r.total_cost)}
+                                            {r.bonus > 0 && <span className="block text-[11px] text-gray-400 font-sans font-normal">incl. bonus</span>}
                                         </td>
                                         <td className="py-3 px-4 text-right font-mono text-emerald-700">
                                             {inr(r.total_paid)}
@@ -320,6 +377,8 @@ export default function StaffPay({ statement, paymentTypes }) {
                                 <p className="text-[11px] text-gray-500 mt-1">Left to pay for {form.data.type}: {inr(suggested(paying, form.data.type))}</p>
                             )}
                         </div>
+
+                        <CostBreakdown row={paying} type={form.data.type} amount={Number(form.data.amount) || 0} />
 
                         <div>
                             <InputLabel htmlFor="pay_note" value="Note (optional)" />
