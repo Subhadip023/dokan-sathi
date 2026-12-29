@@ -6,6 +6,7 @@ use App\Http\Requests\StoreCoustomerRequest;
 use App\Http\Requests\UpdateCoustomerRequest;
 use App\Models\Coustomer;
 use App\Models\CoustomerGroup;
+use App\Models\CustomerPrice;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,6 +33,7 @@ class CoustomerController extends Controller
                       ->orWhere('shop_name', 'like', "%{$search}%");
                 });
             })
+            ->withCount('prices')
             ->oldest()
             ->paginate(15)
             ->withQueryString();
@@ -47,7 +49,18 @@ class CoustomerController extends Controller
 
         $groups = CoustomerGroup::where('dokan_id', $dokanId)->orderBy('name')->get();
 
+        // Cost can rise after a price was fixed. Owner only: it reveals cost.
+        $belowCost = $isEmployee ? [] : CustomerPrice::query()
+            ->join('products', 'products.id', '=', 'customer_prices.product_id')
+            ->join('coustomers', 'coustomers.id', '=', 'customer_prices.customer_id')
+            ->where('coustomers.dokan_id', $dokanId)
+            ->where('products.is_active', true)
+            ->whereColumn('customer_prices.price', '<', 'products.cost_rate')
+            ->orderBy('coustomers.name')
+            ->get(['customer_prices.id', 'customer_id', 'coustomers.name as customer_name', 'products.name as product_name', 'price', 'products.cost_rate']);
+
         return Inertia::render('coustomer/index', [
+            'belowCost' => $belowCost,
             'coustomers' => $coustomers,
             'groups' => $groups,
             'filters' => $request->only(['search']),

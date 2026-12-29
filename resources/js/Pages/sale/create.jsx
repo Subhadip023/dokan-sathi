@@ -8,7 +8,7 @@ import SearchableSelect from '@/Components/SearchableSelect';
 import sortSizes, { groupFamiliesTogether } from '@/lib/sortSizes';
 import { FaShoppingCart, FaArrowLeft, FaPlus, FaTrash, FaUser, FaCalendarAlt, FaRupeeSign, FaBoxes, FaReceipt, FaTag, FaKeyboard, FaTimes } from 'react-icons/fa';
 import { isLoose, qtyMin, qtyStep, parseQty, cleanQty, formatQty, perUnit } from '@/lib/units';
-import { getEffectiveRate, DISCOUNT_TYPE_COST_PLUS, DISCOUNT_TYPE_PERCENTAGE } from '@/lib/pricing';
+import { getEffectiveRate, getFixedPrice, getListRate, DISCOUNT_TYPE_COST_PLUS, DISCOUNT_TYPE_PERCENTAGE } from '@/lib/pricing';
 
 
 export default function CreateSale({ products, customers, staff = [] }) {
@@ -88,7 +88,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
             if (newCust?.group) {
                 const group = newCust.group;
                 const ruleDesc = parseInt(group.discount_type) === DISCOUNT_TYPE_COST_PLUS
-                    ? `Cost + ₹${parseFloat(group.discount_value).toFixed(2)} transport`
+                    ? 'group rate' // never show cost: the customer may be watching this screen
                     : (parseInt(group.discount_type) === DISCOUNT_TYPE_PERCENTAGE
                         ? `${parseFloat(group.discount_value)}% discount`
                         : `₹${parseFloat(group.discount_value).toFixed(2)} discount`);
@@ -163,7 +163,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
             const discount = parseFloat(item.discount) || 0;
             const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
                 ? parseFloat(item.rate)
-                : (product ? product.selling_rate : 0);
+                : (product ? getListRate(product, selectedCustomer) : 0);
 
             if (product) {
                 const lineTotal = qty * rate;
@@ -192,7 +192,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
             totalPieces,
             looseTotals
         };
-    }, [data.items, data.order_discount, products]);
+    }, [data.items, data.order_discount, products, selectedCustomer]);
 
     const paymentBreakdown = useMemo(() => {
         const grandTotal = grandTotals.grandTotal;
@@ -355,13 +355,21 @@ export default function CreateSale({ products, customers, staff = [] }) {
     }, [showShortcutsModal, data, products]);
 
     // Price-rule / custom-rate hints shown under the rate input (table and mobile cards).
-    const renderRateHints = (item, itemProduct) => (
+    const renderRateHints = (item, itemProduct) => {
+        const hasFixedPrice = getFixedPrice(itemProduct, selectedCustomer) !== null;
+        const listRate = getListRate(itemProduct, selectedCustomer);
+        return (
         <>
-            {itemProduct && selectedCustomer?.group && selectedCustomer.group.is_active && (
+            {hasFixedPrice && (
+                <span className="mt-1 block truncate rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-700">
+                    Fixed price
+                </span>
+            )}
+            {itemProduct && !hasFixedPrice && selectedCustomer?.group && selectedCustomer.group.is_active && (
                 <div className="mt-1">
                     {parseInt(selectedCustomer.group.discount_type) === 3 && (
-                        <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate" title={`Cost ₹${itemProduct.cost_rate} + ₹${selectedCustomer.group.discount_value} Transport`}>
-                            🏷️ Cost ₹{parseFloat(itemProduct.cost_rate || 0).toFixed(2)} + ₹{parseFloat(selectedCustomer.group.discount_value).toFixed(2)}
+                        <span className="text-[10px] text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 block truncate">
+                            🏷️ {selectedCustomer.group.name} rate
                         </span>
                     )}
                     {parseInt(selectedCustomer.group.discount_type) === 1 && (
@@ -376,18 +384,19 @@ export default function CreateSale({ products, customers, staff = [] }) {
                     )}
                 </div>
             )}
-            {itemProduct && item.rate !== '' && (parseFloat(item.rate) > parseFloat(itemProduct.selling_rate)) && (
+            {itemProduct && item.rate !== '' && (parseFloat(item.rate) > listRate) && (
                 <span className="text-[10px] text-emerald-600 block mt-0.5 font-sans font-medium whitespace-nowrap">
-                    +₹{(parseFloat(item.rate) - parseFloat(itemProduct.selling_rate)).toFixed(2)} above list
+                    +₹{(parseFloat(item.rate) - listRate).toFixed(2)} above list
                 </span>
             )}
-            {itemProduct && item.rate !== '' && (parseFloat(item.rate) < parseFloat(itemProduct.selling_rate)) && (!selectedCustomer?.group || !selectedCustomer.group.is_active) && (
+            {itemProduct && item.rate !== '' && (parseFloat(item.rate) < listRate) && (hasFixedPrice || !selectedCustomer?.group || !selectedCustomer.group.is_active) && (
                 <span className="text-[10px] text-amber-600 block mt-0.5 font-sans whitespace-nowrap">
-                    -₹{(parseFloat(itemProduct.selling_rate) - parseFloat(item.rate)).toFixed(2)} below list
+                    -₹{(listRate - parseFloat(item.rate)).toFixed(2)} below list
                 </span>
             )}
         </>
-    );
+        );
+    };
 
     // Product pickers list each family's sizes together under one heading.
     const productOptions = useMemo(() => groupFamiliesTogether(products), [products]);
@@ -435,7 +444,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
 
     const getRowValues = (item) => {
         const itemProduct = products.find(p => String(p.id) === String(item.product_id));
-        const defaultRate = itemProduct ? itemProduct.selling_rate : 0;
+        const defaultRate = itemProduct ? getListRate(itemProduct, selectedCustomer) : 0;
         const rate = (item.rate !== undefined && item.rate !== '' && !isNaN(parseFloat(item.rate)))
             ? parseFloat(item.rate)
             : defaultRate;
@@ -592,7 +601,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                         )}
                                                         {selectedCustomer.group && (
                                                             <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-100">
-                                                                {parseInt(selectedCustomer.group.discount_type) === 3 && `Rule: Cost Price + ₹${parseFloat(selectedCustomer.group.discount_value).toFixed(2)} Transport Fee`}
+                                                                {parseInt(selectedCustomer.group.discount_type) === 3 && 'Group rate applied'}
                                                                 {parseInt(selectedCustomer.group.discount_type) === 1 && `Rule: ${parseFloat(selectedCustomer.group.discount_value)}% Discount off Retail`}
                                                                 {parseInt(selectedCustomer.group.discount_type) === 2 && `Rule: Flat ₹${parseFloat(selectedCustomer.group.discount_value).toFixed(2)} Discount off Retail`}
                                                             </span>
@@ -709,7 +718,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                                 <div className="text-[11px] text-gray-400 italic">No description available</div>
                                                                             )}
                                                                             <div className="text-[10px] text-gray-500 font-mono pt-1 border-t border-gray-200 flex justify-between">
-                                                                                <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${itemProduct.selling_rate}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
+                                                                                <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${getListRate(itemProduct, selectedCustomer)}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
                                                                                 <span>Stock: {formatQty(itemProduct.purchased_packets, itemProduct.unit)}</span>
                                                                             </div>
                                                                         </div>
@@ -723,9 +732,9 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                             step="0.01"
                                                                             min="0"
                                                                             className="w-full pl-5 border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono font-semibold text-gray-800"
-                                                                            value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct?.selling_rate || '')}
+                                                                            value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct ? getListRate(itemProduct, selectedCustomer) : '')}
                                                                             onChange={(e) => updateItemRow(idx, 'rate', e.target.value)}
-                                                                            placeholder={itemProduct ? String(itemProduct.selling_rate) : '0.00'}
+                                                                            placeholder={itemProduct ? String(getListRate(itemProduct, selectedCustomer)) : '0.00'}
                                                                             title="Price list rate is default. You can edit this rate to sell at a custom or higher price."
                                                                         />
                                                                     </div>
@@ -814,7 +823,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                     <div className="text-[11px] italic leading-snug text-gray-600">{itemProduct.description}</div>
                                                                 )}
                                                                 <div className="mt-1 flex justify-between border-t border-gray-200 pt-1 font-mono text-[10px] text-gray-500">
-                                                                    <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${itemProduct.selling_rate}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
+                                                                    <span>{isLoose(itemProduct.unit) ? `${cleanQty(qty)} ${itemProduct.unit} · ₹${getListRate(itemProduct, selectedCustomer)}${perUnit(itemProduct.unit)}` : `${qty * itemProduct.packet_size} pcs total`}</span>
                                                                     <span>Stock: {formatQty(itemProduct.purchased_packets, itemProduct.unit)}</span>
                                                                 </div>
                                                             </div>
@@ -831,9 +840,9 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                         step="0.01"
                                                                         min="0"
                                                                         className="w-full rounded-md border-gray-300 pl-5 pr-1 text-xs font-mono font-semibold text-gray-800 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                                                                        value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct?.selling_rate || '')}
+                                                                        value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct ? getListRate(itemProduct, selectedCustomer) : '')}
                                                                         onChange={(e) => updateItemRow(idx, 'rate', e.target.value)}
-                                                                        placeholder={itemProduct ? String(itemProduct.selling_rate) : '0.00'}
+                                                                        placeholder={itemProduct ? String(getListRate(itemProduct, selectedCustomer)) : '0.00'}
                                                                     />
                                                                 </div>
                                                             </label>

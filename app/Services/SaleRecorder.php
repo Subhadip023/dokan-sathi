@@ -47,7 +47,7 @@ class SaleRecorder
             $extraDiscountPerItem = ($numItems > 0 && $orderDiscount > 0) ? $orderDiscount / $numItems : 0;
 
             $customer = $customerId
-                ? Coustomer::with('group')->where('dokan_id', $dokan->id)->find($customerId)
+                ? Coustomer::with(['group', 'prices'])->where('dokan_id', $dokan->id)->find($customerId)
                 : null;
 
             $totalOrderAmount = 0;
@@ -62,10 +62,13 @@ class SaleRecorder
                 $requested[$product->id] = ($requested[$product->id] ?? 0) + (float) $item['qty'];
                 $this->assertInStock($product, $requested[$product->id], "{$errorPrefix}.{$index}.qty");
 
-                // Custom selling rate per item; defaults to the product's selling rate.
+                // The customer's fixed price if they have one, else the normal selling price.
+                $listRate = $customer?->listPriceFor($product) ?? (float) $product->selling_rate;
+
+                // Custom selling rate per item; defaults to the list price.
                 $rate = (isset($item['rate']) && is_numeric($item['rate']) && floatval($item['rate']) > 0)
                     ? floatval($item['rate'])
-                    : $product->selling_rate;
+                    : $listRate;
 
                 $totalItemDiscount = floatval($item['discount'] ?? 0) + $extraDiscountPerItem;
                 $itemTotalAmount = max(0, ($item['qty'] * $rate) - $totalItemDiscount);
@@ -74,6 +77,7 @@ class SaleRecorder
                     'product' => $product,
                     'qty' => $item['qty'],
                     'rate' => $rate,
+                    'list_rate' => $listRate,
                     'discount' => round($totalItemDiscount, 2),
                     'item_total_amount' => $itemTotalAmount,
                 ];
@@ -112,8 +116,10 @@ class SaleRecorder
                     'unit' => $product->unit,
                     'packet_size' => $product->packet_size,
                     'rate' => $prep['rate'],
-                    'list_rate' => $product->selling_rate,
-                    'price_discount_label' => $this->priceDiscountLabel($customer, $product, (float) $prep['rate']),
+                    // For a fixed price this is that price, so the invoice shows only the final price
+                    // and never reveals the normal one.
+                    'list_rate' => $prep['list_rate'],
+                    'price_discount_label' => $this->priceDiscountLabel($customer, $product, (float) $prep['rate'], $prep['list_rate']),
                     'cost_rate' => $product->cost_rate,
                     'discount' => $prep['discount'],
                     'payment_status' => $paymentStatus,
@@ -173,14 +179,16 @@ class SaleRecorder
      * when the rate matches its price, otherwise a manual special price. Cost-plus groups
      * aren't described by formula so the invoice never reveals cost price.
      */
-    public function priceDiscountLabel(?Coustomer $customer, Product $product, float $rate): ?string
+    public function priceDiscountLabel(?Coustomer $customer, Product $product, float $rate, float $listRate): ?string
     {
-        if ($rate >= (float) $product->selling_rate - 0.005) {
+        if ($rate >= $listRate - 0.005) {
             return null;
         }
 
         $group = $customer?->group;
-        if ($group && $group->is_active) {
+        // The group's price doesn't apply to a product with a fixed price.
+        $hasFixedPrice = (bool) $customer?->prices->contains('product_id', $product->id);
+        if ($group && $group->is_active && ! $hasFixedPrice) {
             $groupRate = $group->calculateSellingPrice((float) $product->cost_rate, (float) $product->selling_rate);
             if (abs($groupRate - $rate) < 0.01) {
                 $value = rtrim(rtrim(number_format((float) $group->discount_value, 2, '.', ''), '0'), '.');

@@ -24,10 +24,17 @@ export const calculateGroupRate = (product, group) => {
     return sellingRate;
 };
 
-export const getEffectiveRate = (product, customer) => {
-    if (!product) return 0;
-    if (customer && customer.group && customer.group.is_active) {
-        return calculateGroupRate(product, customer.group);
-    }
-    return parseFloat(product.selling_rate) || 0;
+// This customer's fixed price for the product, or null. Mirrors App\Models\CustomerPrice.
+export const getFixedPrice = (product, customer) => {
+    const row = product && customer?.prices?.find((p) => String(p.product_id) === String(product.id));
+    return row ? parseFloat(row.price) : null;
 };
+
+// The customer's own list price: fixed price, else the normal selling price.
+// Mirrors App\Models\Coustomer::listPriceFor; used when the rate box is left empty.
+export const getListRate = (product, customer) =>
+    getFixedPrice(product, customer) ?? (parseFloat(product?.selling_rate) || 0);
+
+// Price to pre-fill: fixed price, then group price, then normal selling price.
+export const getEffectiveRate = (product, customer) =>
+    getFixedPrice(product, customer) ?? calculateGroupRate(product, customer?.group);
