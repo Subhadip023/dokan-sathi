@@ -1,11 +1,12 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { FaArrowLeft } from 'react-icons/fa';
 import PrimaryButton from '@/Components/PrimaryButton';
 import { calculateGroupRate } from '@/lib/pricing';
-import { perUnit } from '@/lib/units';
+import { groupFamiliesTogether } from '@/lib/sortSizes';
+import { isLoose, perUnit } from '@/lib/units';
 
 const money = (n) => `₹${(Number(n) || 0).toFixed(2)}`;
 
@@ -19,7 +20,9 @@ export default function CustomerPrices({ customer, products }) {
     const valueOf = (id) => prices[id] ?? '';
     const changed = products.filter((p) => valueOf(p.id) !== (saved[p.id] ?? ''));
     const term = search.trim().toLowerCase();
-    const visible = products.filter((p) => p.name.toLowerCase().includes(term) && (!onlyFixed || valueOf(p.id) !== '' || saved[p.id]));
+    const sorted = useMemo(() => groupFamiliesTogether(products), [products]);
+    const matches = (p) => [p.name, p.variant_label, p.description].some((text) => text?.toLowerCase().includes(term));
+    const visible = sorted.filter((p) => matches(p) && (!onlyFixed || valueOf(p.id) !== '' || saved[p.id]));
 
     const submit = (e) => {
         e.preventDefault();
@@ -51,7 +54,7 @@ export default function CustomerPrices({ customer, products }) {
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">This page shows your cost. Don’t open it in front of customers.</p>
 
                 <div className="flex flex-wrap items-center gap-4">
-                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product" aria-label="Search product" className="min-w-0 flex-1 rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500" />
+                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product, size or description" aria-label="Search product" className="min-w-0 flex-1 rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500" />
                     <label className="flex items-center gap-2 text-sm text-gray-700">
                         <input type="checkbox" checked={onlyFixed} onChange={(e) => setOnlyFixed(e.target.checked)} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
                         Only fixed prices
@@ -70,6 +73,11 @@ export default function CustomerPrices({ customer, products }) {
                                     <label htmlFor={`price-${p.id}`} className="block break-words text-sm font-semibold text-gray-900">
                                         {p.name}{!p.is_active && <span className="ml-2 text-xs font-normal text-gray-500">Inactive</span>}
                                     </label>
+                                    <p className="text-xs font-medium text-gray-700">
+                                        {p.variant_label && <>Size: {p.variant_label} · </>}
+                                        {isLoose(p.unit) ? `Loose (${p.unit})` : `Pack of ${p.packet_size} pcs`}
+                                    </p>
+                                    {p.description && <p className="break-words text-xs text-gray-600">{p.description}</p>}
                                     <p className="text-xs text-gray-500">
                                         Cost {money(p.cost_rate)} · Normal {money(p.selling_rate)}{perUnit(p.unit)}
                                         {customer.group?.is_active && <> · Group {money(calculateGroupRate(p, customer.group))}</>}

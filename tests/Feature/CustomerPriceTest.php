@@ -96,6 +96,17 @@ class CustomerPriceTest extends TestCase
         $this->assertSame(0, CustomerPrice::count());
     }
 
+    public function test_prices_page_shows_size_and_description(): void
+    {
+        $this->soap->update(['variant_label' => '100g', 'description' => 'Neem soap', 'packet_size' => 12]);
+
+        $this->actingAs($this->owner)->get(route('coustomers.prices.edit', $this->rahim))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('products.0.variant_label', '100g')
+                ->where('products.0.description', 'Neem soap')
+                ->where('products.0.packet_size', 12));
+    }
+
     public function test_zero_and_negative_prices_are_rejected(): void
     {
         $this->savePrice(0)->assertSessionHasErrors('prices.0.price');

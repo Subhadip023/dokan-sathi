@@ -26,7 +26,7 @@ class CustomerPriceController extends Controller
                 ->where(fn ($q) => $q->where('is_active', true)
                     ->orWhereIn('id', $coustomer->prices->pluck('product_id')))
                 ->orderBy('name')
-                ->get(['id', 'name', 'unit', 'is_active', 'cost_rate', 'selling_rate']),
+                ->get(['id', 'product_family_id', 'name', 'variant_label', 'description', 'unit', 'packet_size', 'is_active', 'cost_rate', 'selling_rate']),
         ]);
     }
 
