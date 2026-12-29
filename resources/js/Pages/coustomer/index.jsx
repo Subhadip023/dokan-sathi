@@ -1,5 +1,5 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import PrimaryButton from '@/Components/PrimaryButton';
@@ -11,7 +11,7 @@ import { FaRegEdit, FaUserPlus, FaPhoneAlt, FaUser, FaStore, FaEnvelope, FaUserC
 import { MdDeleteOutline } from 'react-icons/md';
 import debounce from 'lodash/debounce';
 
-export default function CustomerIndex({ coustomers, groups = [], filters }) {
+export default function CustomerIndex({ coustomers, groups = [], belowCost = [], filters }) {
     const current_dokan = usePage().props.auth.current_dokan;
     const user = usePage().props.auth.user;
     const isOwner = (user?.role ?? 1) === 1;
@@ -496,6 +496,24 @@ export default function CustomerIndex({ coustomers, groups = [], filters }) {
                                     Customer Directory
                                 </h2>
 
+                                {belowCost.length > 0 && (
+                                    <div role="alert" className="mb-6 mx-0 md:mx-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                                        <p className="font-semibold">
+                                            {belowCost.length} fixed {belowCost.length === 1 ? 'price is' : 'prices are'} below cost. You lose money on each sale.
+                                        </p>
+                                        <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+                                            {belowCost.map((p) => (
+                                                <li key={p.id}>
+                                                    <Link href={route('coustomers.prices.edit', p.customer_id)} className="underline hover:text-red-900">
+                                                        {p.customer_name}: {p.product_name}
+                                                    </Link>{' '}
+                                                    at ₹{Number(p.price).toFixed(2)}, cost ₹{Number(p.cost_rate).toFixed(2)}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
                                 <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between mb-6 mx-0 md:mx-5 gap-4">
                                     <Input
                                         placeholder="Search by name, shop, phone, or email..."
@@ -632,6 +650,15 @@ export default function CustomerIndex({ coustomers, groups = [], filters }) {
                                                                 {new Date(customer.created_at).toLocaleDateString()}
                                                             </span>
                                                             <div className="flex items-center gap-x-3">
+                                                                {isOwner && (
+                                                                    <Link
+                                                                        href={route('coustomers.prices.edit', customer.id)}
+                                                                        className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                                                                        title="Fixed prices for this customer"
+                                                                    >
+                                                                        <FaTags size={14} /> Prices{customer.prices_count > 0 && ` (${customer.prices_count})`}
+                                                                    </Link>
+                                                                )}
                                                                 <button
                                                                     onClick={() => openEditModal(customer)}
                                                                     className="text-blue-600 hover:text-blue-800 transition-colors flex items-center text-xs font-semibold"
@@ -775,6 +802,15 @@ export default function CustomerIndex({ coustomers, groups = [], filters }) {
                                                                 </td>
                                                                 <td className="px-4 py-3 text-center">
                                                                     <div className="flex items-center justify-center space-x-3">
+                                                                        {isOwner && (
+                                                                            <Link
+                                                                                href={route('coustomers.prices.edit', customer.id)}
+                                                                                className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                                                                                title="Fixed prices for this customer"
+                                                                            >
+                                                                                <FaTags size={14} /> Prices{customer.prices_count > 0 && ` (${customer.prices_count})`}
+                                                                            </Link>
+                                                                        )}
                                                                         <button
                                                                             onClick={() => openEditModal(customer)}
                                                                             className="text-blue-600 hover:text-blue-800 hover:scale-110 transition-all duration-200"

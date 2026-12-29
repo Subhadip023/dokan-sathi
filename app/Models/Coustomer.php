@@ -31,6 +31,20 @@ class Coustomer extends Model
         return $this->belongsTo(CoustomerGroup::class, 'coustomer_group_id');
     }
 
+    public function prices()
+    {
+        return $this->hasMany(CustomerPrice::class, 'customer_id');
+    }
+
+    /**
+     * This customer's own list price for a product: their fixed price, else the normal selling
+     * price. Group discounts are not included; they are shown as a discount off this price.
+     */
+    public function listPriceFor(Product $product): float
+    {
+        return $this->prices->firstWhere('product_id', $product->id)?->price ?? (float) $product->selling_rate;
+    }
+
     public function addedBy()
     {
         return $this->belongsTo(User::class, 'added_by');

@@ -264,7 +264,7 @@ class SaleController extends Controller
 
         $products = Product::where('dokan_id', $dokanId)->active()->with(['coverImage', 'family:id,name'])->get(['id', 'product_family_id', 'name', 'variant_label', 'unit', 'description', 'selling_rate', 'cost_rate', 'packet_size', 'purchased_packets']);
         Product::attachFamilyFallbackImages($products);
-        $customers = Coustomer::where('dokan_id', $dokanId)->with('group')->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
+        $customers = Coustomer::where('dokan_id', $dokanId)->with(['group', 'prices:id,customer_id,product_id,price'])->get(['id', 'name', 'phone', 'email', 'shop_name', 'coustomer_group_id']);
 
         return Inertia::render('sale/create', [
             'products' => $products,

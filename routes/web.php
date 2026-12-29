@@ -9,6 +9,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\CoustomerController;
 use App\Http\Controllers\CustomerOrderController;
+use App\Http\Controllers\CustomerPriceController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\OverheadCostController;
 use App\Http\Controllers\ReportController;
@@ -47,6 +48,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/products/group', [ProductController::class, 'group'])->name('products.group');
     Route::patch('/products/{product}/active', [ProductController::class, 'setActive'])->name('products.set-active');
     Route::resource('products', ProductController::class);
+    Route::get('/coustomers/{coustomer}/prices', [CustomerPriceController::class, 'edit'])->name('coustomers.prices.edit');
+    Route::put('/coustomers/{coustomer}/prices', [CustomerPriceController::class, 'update'])->name('coustomers.prices.update');
     Route::resource('coustomers', CoustomerController::class);
     Route::resource('coustomer-groups', CoustomerGroupController::class)->only(['store', 'update', 'destroy']);
     Route::resource('suppliers', SupplierController::class);

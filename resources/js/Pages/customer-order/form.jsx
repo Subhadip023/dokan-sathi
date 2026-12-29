@@ -6,7 +6,7 @@ import { FaArrowLeft, FaPlus, FaTrash, FaUser, FaExclamationTriangle } from 'rea
 import SearchableSelect from '@/Components/SearchableSelect';
 import PrimaryButton from '@/Components/PrimaryButton';
 import { groupFamiliesTogether } from '@/lib/sortSizes';
-import { getEffectiveRate } from '@/lib/pricing';
+import { getEffectiveRate, getFixedPrice, getListRate } from '@/lib/pricing';
 import { isLoose, qtyMin, qtyStep, parseQty, formatQty, perUnit } from '@/lib/units';
 
 const today = () => new Date().toISOString().split('T')[0];
@@ -34,7 +34,7 @@ export default function CustomerOrderForm({ order = null, customers = [], produc
         const items = data.items.map((item, i) => {
             if (i !== index) return item;
             const next = { ...item, [field]: value };
-            // Picking a product fills in this customer's price (group discount applied).
+            // Picking a product fills in this customer's price (fixed price, else group discount).
             if (field === 'product_id') next.rate = getEffectiveRate(findProduct(value), customer);
             return next;
         });
@@ -43,7 +43,7 @@ export default function CustomerOrderForm({ order = null, customers = [], produc
 
     const changeCustomer = (id) => {
         const c = customers.find((x) => String(x.id) === String(id)) || null;
-        // Re-price lines for the new customer's group.
+        // Re-price lines for the new customer.
         setData((d) => ({
             ...d,
             customer_id: id,
@@ -143,7 +143,7 @@ export default function CustomerOrderForm({ order = null, customers = [], produc
                                         />
                                         {product && (
                                             <p className="mt-1 text-[11px] text-gray-500">
-                                                List ₹{product.selling_rate}{perUnit(unit)} · In stock {formatQty(product.purchased_packets, unit)}
+                                                {getFixedPrice(product, customer) !== null ? 'Fixed price' : 'List'} ₹{getListRate(product, customer)}{perUnit(unit)} · In stock {formatQty(product.purchased_packets, unit)}
                                             </p>
                                         )}
                                         {short && (

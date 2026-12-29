@@ -231,7 +231,7 @@ class CustomerOrderController extends Controller
                 'delivery_date' => $order->delivery_date?->toDateString(),
                 'items' => $order->items->map->only(['product_id', 'qty', 'rate', 'discount']),
             ] : null,
-            'customers' => Coustomer::where('dokan_id', $dokanId)->with('group')
+            'customers' => Coustomer::where('dokan_id', $dokanId)->with(['group', 'prices:id,customer_id,product_id,price'])
                 ->get(['id', 'name', 'phone', 'shop_name', 'coustomer_group_id']),
             'products' => Product::where('dokan_id', $dokanId)
                 ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $keepIds))
