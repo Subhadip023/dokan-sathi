@@ -1,6 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { useMemo, useState, useRef, useEffect } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -45,15 +45,32 @@ export default function CreateSale({ products, customers, staff = [] }) {
     // Refs for keyboard shortcuts (strictly max 2 keys)
     const quickProductSelectRef = useRef(null);
 
-    // Render the item rows as a table on md+ and as cards on phones. Only one is mounted,
-    // so hidden duplicate (required) inputs can't block form submission.
-    const MOBILE_QUERY = '(max-width: 767px)';
-    const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches);
+    // Show item rows as a table only when the list has room for it, else as cards. Measured on
+    // the list itself: beside the sidebar and summary it is narrow even on a laptop, and a
+    // squeezed table hides the quantity. Only one layout is mounted, so hidden duplicate
+    // (required) inputs can't block form submission.
+    const TABLE_MIN_WIDTH = 800;
+    const itemsRef = useRef(null);
+    const [useCards, setUseCards] = useState(true);
+    useLayoutEffect(() => {
+        const measure = () => setUseCards(itemsRef.current.clientWidth < TABLE_MIN_WIDTH);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(itemsRef.current);
+        return () => observer.disconnect();
+    }, []);
+
+    // The customer pages open in a new tab. On return, refresh the customer list only;
+    // the bill being typed is kept.
+    const customerTabOpened = useRef(false);
     useEffect(() => {
-        const mq = window.matchMedia(MOBILE_QUERY);
-        const onChange = (e) => setIsMobile(e.matches);
-        mq.addEventListener('change', onChange);
-        return () => mq.removeEventListener('change', onChange);
+        const onFocus = () => {
+            if (!customerTabOpened.current) return;
+            customerTabOpened.current = false;
+            router.reload({ only: ['customers'] });
+        };
+        window.addEventListener('focus', onFocus);
+        return () => window.removeEventListener('focus', onFocus);
     }, []);
     const customerSelectRef = useRef(null);
     const orderDiscountRef = useRef(null);
@@ -529,14 +546,15 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                     Alt+C
                                                 </kbd>
                                             </label>
-                                            <Link
+                                            <a
                                                 href={route('coustomers.create')}
                                                 target="_blank"
+                                                onClick={() => { customerTabOpened.current = true; }}
                                                 className="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1 transition-colors"
                                                 title="Add new customer (opens in new tab)"
                                             >
                                                 <FaPlus size={9} /> New Customer
-                                            </Link>
+                                            </a>
                                         </div>
                                         <SearchableSelect
                                             ref={customerSelectRef}
@@ -608,13 +626,14 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                         )}
                                                     </div>
                                                 </div>
-                                                <Link
+                                                <a
                                                     href={route('coustomers.edit', selectedCustomer.id)}
                                                     target="_blank"
+                                                    onClick={() => { customerTabOpened.current = true; }}
                                                     className="text-[11px] text-indigo-600 hover:text-indigo-800 font-semibold shrink-0"
                                                 >
                                                     View / Edit Profile →
-                                                </Link>
+                                                </a>
                                             </div>
                                         )}
                                     </div>
@@ -623,6 +642,8 @@ export default function CreateSale({ products, customers, staff = [] }) {
 
                             {/* Cart / Products Items Section */}
                             <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                                {/* Zero-height ruler: the width available to the item list */}
+                                <div ref={itemsRef} aria-hidden="true" />
                                 <div className="flex items-center justify-between mb-4">
                                     <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider flex items-center">
                                         <FaBoxes className="mr-2 text-indigo-500" /> Product Items ({data.items.length})
@@ -677,8 +698,8 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                     </div>
                                 ) : (
                                     <div className="space-y-3">
-                                        {/* Items Table (tablet / desktop) */}
-                                        {!isMobile && (
+                                        {/* Items table (wide list) */}
+                                        {!useCards && (
                                         <div className="overflow-x-auto">
                                             <table className="w-full text-left text-sm">
                                                 <thead>
@@ -731,7 +752,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                             type="number"
                                                                             step="0.01"
                                                                             min="0"
-                                                                            className="w-full pl-5 border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono font-semibold text-gray-800"
+                                                                            className="w-full min-w-[5.5rem] pl-5 pr-1 border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono font-semibold text-gray-800"
                                                                             value={item.rate !== undefined && item.rate !== null ? item.rate : (itemProduct ? getListRate(itemProduct, selectedCustomer) : '')}
                                                                             onChange={(e) => updateItemRow(idx, 'rate', e.target.value)}
                                                                             placeholder={itemProduct ? String(getListRate(itemProduct, selectedCustomer)) : '0.00'}
@@ -745,7 +766,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                         type="number"
                                                                         min={qtyMin(itemProduct?.unit)}
                                                                         step={qtyStep(itemProduct?.unit)}
-                                                                        className="w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono"
+                                                                        className="w-full min-w-[5.5rem] px-2 border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono"
                                                                         value={item.qty}
                                                                         onChange={(e) => updateItemRow(idx, 'qty', e.target.value)}
                                                                         required
@@ -757,7 +778,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                                         type="number"
                                                                         step="0.01"
                                                                         min="0"
-                                                                        className="w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono"
+                                                                        className="w-full min-w-[5.5rem] px-2 border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-xs font-mono"
                                                                         value={item.discount}
                                                                         onChange={(e) => updateItemRow(idx, 'discount', e.target.value)}
                                                                     />
@@ -788,8 +809,8 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                         </div>
                                         )}
 
-                                        {/* Item cards (phones) */}
-                                        {isMobile && (
+                                        {/* Item cards (narrow list) */}
+                                        {useCards && (
                                         <div className="space-y-3">
                                             {data.items.map((item, idx) => {
                                                 const { itemProduct, qty, lineTotal } = getRowValues(item);

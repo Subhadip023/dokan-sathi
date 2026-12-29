@@ -68,6 +68,24 @@ class CoustomerController extends Controller
     }
 
     /**
+     * Contact-details page opened from the billing screen. The customer may be watching, so it
+     * shows no profit, dues, group or prices (those stay on the Customers page).
+     */
+    public function create(): Response
+    {
+        return Inertia::render('coustomer/form', ['customer' => null]);
+    }
+
+    public function edit(Request $request, Coustomer $coustomer): Response
+    {
+        abort_unless((int) $coustomer->dokan_id === (int) $request->user()->currentDokan()?->id, 403);
+
+        return Inertia::render('coustomer/form', [
+            'customer' => $coustomer->only(['id', 'name', 'shop_name', 'phone', 'email']),
+        ]);
+    }
+
+    /**
      * Store a newly created resource in storage.
      */
     public function store(StoreCoustomerRequest $request)
@@ -76,9 +94,9 @@ class CoustomerController extends Controller
         $data['added_by'] = $request->user()->id;
         $data['edited_by'] = $request->user()->id;
 
-        Coustomer::create($data);
+        $coustomer = Coustomer::create($data);
 
-        return redirect()->route('coustomers.index')->with('success', 'Customer added successfully.');
+        return $this->redirectAfterSave($request, $coustomer)->with('success', 'Customer added successfully.');
     }
 
     /**
@@ -96,7 +114,15 @@ class CoustomerController extends Controller
 
         $coustomer->update($data);
 
-        return redirect()->route('coustomers.index')->with('success', 'Customer updated successfully.');
+        return $this->redirectAfterSave($request, $coustomer)->with('success', 'Customer updated successfully.');
+    }
+
+    /** The contact-details page stays put; it must not land on the Customers page, which shows profit. */
+    private function redirectAfterSave(Request $request, Coustomer $coustomer)
+    {
+        return $request->boolean('from_bill')
+            ? redirect()->route('coustomers.edit', $coustomer)
+            : redirect()->route('coustomers.index');
     }
 
     /**
