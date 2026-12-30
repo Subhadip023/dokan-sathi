@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { toast } from 'react-hot-toast';
+import PaidByPicker from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import SearchableSelect from '@/Components/SearchableSelect';
@@ -39,6 +40,7 @@ export default function CreateSale({ products, customers, staff = [] }) {
         order_discount: 0,
         payment_status: 'full_paid',
         paid_amount: '',
+        paid_by: 'cash',
         items: [],
     });
 
@@ -1082,6 +1084,12 @@ export default function CreateSale({ products, customers, staff = [] }) {
                                                         ₹{paymentBreakdown.due.toFixed(2)}
                                                     </span>
                                                 </div>
+                                            </div>
+                                        )}
+
+                                        {data.payment_status !== 'credit' && (
+                                            <div className="mt-3">
+                                                <PaidByPicker value={data.paid_by} onChange={(value) => setData('paid_by', value)} />
                                             </div>
                                         )}
 

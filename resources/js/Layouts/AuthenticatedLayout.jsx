@@ -25,7 +25,7 @@ import {
     FaChevronDown,
     FaHandHoldingUsd,
     FaIdCard,
-    FaRecycle, FaMoneyBillWave } from 'react-icons/fa';
+    FaRecycle, FaMoneyBillWave, FaWallet } from 'react-icons/fa';
 
 const SIDEBAR_STORAGE_KEY = 'dokan-sathi.sidebar-sections';
 
@@ -87,6 +87,7 @@ export default function AuthenticatedLayout({ header, children }) {
             items: [
                 { name: 'Store Settings', href: route('dokan.edit'), active: route().current('dokan.edit'), icon: FaStore, ownerOnly: true },
                 { name: 'Staff', href: route('staff.index'), active: route().current('staff.*') && !route().current('staff.pay'), icon: FaUserTie, ownerOnly: true },
+                { name: 'MyMoney', href: route('my-money.show'), active: route().current('my-money.*'), icon: FaWallet, ownerOnly: true },
                 { name: 'Licenses', href: route('licenses.index'), active: route().current('licenses.*'), icon: FaIdCard, ownerOnly: true },
             ],
         },

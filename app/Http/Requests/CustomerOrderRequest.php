@@ -23,6 +23,7 @@ class CustomerOrderRequest extends FormRequest
             'order_date' => 'required|date',
             'delivery_date' => 'nullable|date|after_or_equal:order_date',
             'advance_paid' => 'nullable|numeric|min:0',
+            'advance_paid_by' => \App\Support\PaidBy::RULE,
             'notes' => 'nullable|string|max:1000',
             'items' => 'required|array|min:1|max:100',
             'items.*.product_id' => ['required', Rule::exists('products', 'id')->where('dokan_id', $dokanId)],

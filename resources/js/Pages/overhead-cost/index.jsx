@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useState, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
+import PaidByPicker, { PAID_BY_LABELS } from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
@@ -26,6 +27,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
         cost_date: getTodayDate(),
         description: '',
         amount: '',
+        paid_by: 'cash',
     });
 
     const performSearch = useCallback(
@@ -53,6 +55,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
             cost_date: getTodayDate(),
             description: '',
             amount: '',
+            paid_by: 'cash',
         });
     };
 
@@ -70,6 +73,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
             cost_date: cost.cost_date || getTodayDate(),
             description: cost.description || '',
             amount: cost.amount || '',
+            paid_by: cost.paid_by || '',
         });
         setShowModal(true);
     };
@@ -164,6 +168,8 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
                             addClass="w-full"
                             required
                         />
+
+                        <PaidByPicker value={data.paid_by} onChange={(value) => setData('paid_by', value)} noneLabel="No money paid" />
 
                         <div className="w-full mt-4 flex items-center justify-end gap-x-3">
                             <SecondaryButton
@@ -267,7 +273,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
                                                                 </span>
                                                                 <span className="text-xs text-gray-400 flex items-center mt-0.5">
                                                                     <FaCalendarAlt className="mr-1" size={10} />
-                                                                    {cost.cost_date}
+                                                                    {cost.cost_date}{cost.paid_by && `, ${PAID_BY_LABELS[cost.paid_by]}`}
                                                                 </span>
                                                             </div>
                                                             <div className="text-right">
@@ -304,6 +310,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Date</th>
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Description</th>
                                                             <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Amount (₹)</th>
+                                                            <th className="px-4 py-3 title-font tracking-wider font-medium text-gray-900 text-sm bg-gray-100">Paid by</th>
                                                             <th className="px-4 py-3 title-font text-center font-medium text-gray-900 text-sm bg-gray-100 w-24">Actions</th>
                                                         </tr>
                                                     </thead>
@@ -318,6 +325,7 @@ export default function OverheadCostIndex({ overheadCosts, summary, filters }) {
                                                                 <td className="px-4 py-3 font-mono font-bold text-red-600">
                                                                     ₹{cost.amount}
                                                                 </td>
+                                                                <td className="px-4 py-3 text-sm text-gray-700">{PAID_BY_LABELS[cost.paid_by] || '—'}</td>
                                                                 <td className="px-4 py-3 text-center">
                                                                     <div className="flex items-center justify-center space-x-3">
                                                                         <button

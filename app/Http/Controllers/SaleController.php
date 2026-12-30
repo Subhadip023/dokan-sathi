@@ -7,8 +7,10 @@ use App\Http\Requests\UpdateSaleRequest;
 use App\Models\Sale;
 use App\Models\Product;
 use App\Models\Coustomer;
+use App\Services\SalePaymentLedger;
 use App\Services\SaleRecorder;
 use App\Services\StaffPayService;
+use App\Support\PaidBy;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,7 +38,7 @@ class SaleController extends Controller
         $dokanId = $dokan?->id;
         $isDueOnly = $request->boolean('due_only') || $request->routeIs('sales.due');
 
-        $query = Sale::with(['product.family:id,name', 'customer', 'seller:id,name'])
+        $query = Sale::with(['product.family:id,name', 'customer', 'seller:id,name', 'payments'])
             ->where('dokan_id', $dokanId);
 
         if ($isDueOnly) {
@@ -167,6 +169,14 @@ class SaleController extends Controller
                     'total_amount' => round($s->total_amount, 2),
                     'profit' => round($s->profit, 2),
                 ])->values()->all(),
+                // One line per day and method, oldest first.
+                'payments' => $group->flatMap->payments
+                    ->groupBy(fn ($p) => substr($p->paid_on, 0, 10) . '|' . $p->paid_by)
+                    ->map(fn ($part) => [
+                        'paid_on' => substr($part->first()->paid_on, 0, 10),
+                        'paid_by' => $part->first()->paid_by,
+                        'amount' => round($part->sum('amount'), 2),
+                    ])->sortBy('paid_on')->values()->all(),
                 'sale_ids' => $group->pluck('id')->all(),
                 'sold_by' => $first->sold_by,
                 'sold_by_name' => $first->seller?->name,
@@ -295,6 +305,7 @@ class SaleController extends Controller
             paidAmount: (float) $request->input('paid_amount', 0),
             orderDiscount: (float) $request->input('order_discount', 0),
             soldBy: $soldBy,
+            paidBy: $request->input('paid_by') ?? PaidBy::CASH,
         );
 
         $count = count($request->items);
@@ -334,7 +345,7 @@ class SaleController extends Controller
     /**
      * Update payment status of an invoice transaction.
      */
-    public function updatePaymentStatus(Request $request)
+    public function updatePaymentStatus(Request $request, SalePaymentLedger $ledger)
     {
         $dokan = $request->user()->currentDokan();
         if (!$dokan) {
@@ -345,6 +356,8 @@ class SaleController extends Controller
             'sale_ids' => 'required|array',
             'payment_status' => 'required|string|in:full_paid,partially_paid,credit',
             'paid_amount' => 'nullable|numeric|min:0',
+            'paid_by' => PaidBy::RULE,
+            'paid_on' => 'nullable|date_format:Y-m-d',
         ]);
 
         $sales = Sale::where('dokan_id', $dokan->id)
@@ -370,23 +383,36 @@ class SaleController extends Controller
             $orderDue = max(0, $totalInvoiceAmount - $orderPaid);
         }
 
-        foreach ($sales as $sale) {
-            $itemAmount = $sale->total_amount;
-            if ($totalInvoiceAmount > 0) {
-                $share = $itemAmount / $totalInvoiceAmount;
-                $itemPaid = round($orderPaid * $share, 2);
-                $itemDue = round($itemAmount - $itemPaid, 2);
-            } else {
-                $itemPaid = 0;
-                $itemDue = 0;
-            }
+        $paidBy = $request->input('paid_by') ?? PaidBy::CASH;
+        $paidOn = $request->input('paid_on') ?? now(config('app.shop_timezone'))->toDateString();
+        // Saving a paid invoice again corrects how or when it was paid, if it was paid in one go.
+        $isCorrection = $paymentStatus === Sale::STATUS_FULL_PAID && $request->filled('paid_by')
+            && $sales->every(fn (Sale $s) => $s->payment_status === Sale::STATUS_FULL_PAID && $s->payments()->count() <= 1);
 
-            $sale->update([
-                'payment_status' => $paymentStatus,
-                'paid_amount'    => $itemPaid,
-                'due_amount'     => $itemDue,
-            ]);
-        }
+        DB::transaction(function () use ($sales, $totalInvoiceAmount, $orderPaid, $paymentStatus, $paidBy, $paidOn, $isCorrection, $ledger) {
+            foreach ($sales as $sale) {
+                $itemAmount = $sale->total_amount;
+                if ($totalInvoiceAmount > 0) {
+                    $share = $itemAmount / $totalInvoiceAmount;
+                    $itemPaid = round($orderPaid * $share, 2);
+                    $itemDue = round($itemAmount - $itemPaid, 2);
+                } else {
+                    $itemPaid = 0;
+                    $itemDue = 0;
+                }
+
+                $sale->update([
+                    'payment_status' => $paymentStatus,
+                    'paid_amount'    => $itemPaid,
+                    'due_amount'     => $itemDue,
+                ]);
+                $ledger->settle($sale, $paidBy, $paidOn);
+
+                if ($isCorrection) {
+                    $sale->payments()->update(['paid_by' => $paidBy, 'paid_on' => $paidOn]);
+                }
+            }
+        });
 
         return redirect()->back()->with('success', 'Payment status updated successfully.');
     }
@@ -394,14 +420,14 @@ class SaleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateSaleRequest $request, Sale $sale, SaleRecorder $recorder)
+    public function update(UpdateSaleRequest $request, Sale $sale, SaleRecorder $recorder, SalePaymentLedger $ledger)
     {
         $dokan = $request->user()->currentDokan();
         if (!$dokan || $sale->dokan_id !== $dokan->id) {
             abort(403);
         }
 
-        DB::transaction(function () use ($request, $sale, $dokan, $recorder) {
+        DB::transaction(function () use ($request, $sale, $dokan, $recorder, $ledger) {
             // Restore previous product stock
             $oldProduct = Product::where('dokan_id', $dokan->id)->lockForUpdate()->find($sale->product_id);
             if ($oldProduct) {
@@ -417,6 +443,10 @@ class SaleController extends Controller
             $recorder->assertQuantityFitsUnit($newProduct, $request->qty, 'qty');
             $newProduct->decrement('purchased_packets', $request->qty);
 
+            // Money paid on the day of the sale moves with the sale.
+            $sale->payments()->whereDate('paid_on', $sale->sale_date)->update(['paid_on' => $request->sale_date]);
+            $paidBy = $sale->payments()->latest('id')->value('paid_by') ?? PaidBy::CASH;
+
             $sale->update([
                 'sale_date' => $request->sale_date,
                 'customer_id' => $request->customer_id ?: null,
@@ -430,6 +460,7 @@ class SaleController extends Controller
                 'cost_rate' => $newProduct->cost_rate,
                 'discount' => $request->discount ?? 0,
             ]);
+            $ledger->settle($sale, $paidBy, $request->sale_date);
         });
 
         return redirect()->route('sales.index')->with('success', 'Sale item updated successfully.');

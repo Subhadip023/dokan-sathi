@@ -29,6 +29,8 @@ class StoreOrderRequest extends FormRequest
             'order_date' => 'required|date',
             'status' => 'required|in:pending,ordered,received,cancelled',
             'notes' => 'nullable|string|max:1000',
+            'paid_by' => \App\Support\PaidBy::RULE,
+            'paid_on' => 'nullable|required_with:paid_by|date_format:Y-m-d',
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['nullable', Rule::exists('products', 'id')->where('dokan_id', $this->user()->currentDokan()?->id)],
             'items.*.product_name' => 'required|string|max:255',

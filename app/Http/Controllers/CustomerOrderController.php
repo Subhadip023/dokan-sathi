@@ -8,6 +8,7 @@ use App\Models\CustomerOrder;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\SaleRecorder;
+use App\Support\PaidBy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -152,6 +153,7 @@ class CustomerOrderController extends Controller
         $validated = $request->validate([
             'sale_date' => 'required|date',
             'paid_now' => 'nullable|numeric|min:0',
+            'paid_by' => PaidBy::RULE,
         ]);
 
         $dokan = $request->user()->currentDokan();
@@ -190,6 +192,8 @@ class CustomerOrderController extends Controller
                 paymentStatus: $paymentStatus,
                 paidAmount: $paid,
                 customerOrderId: $order->id,
+                paidBy: $validated['paid_by'] ?? PaidBy::CASH,
+                advance: ['amount' => $order->advance_paid, 'paid_by' => $order->advance_paid_by, 'paid_on' => $order->order_date->toDateString()],
             );
 
             $order->update(['status' => CustomerOrder::STATUS_DELIVERED, 'delivered_at' => now()]);
@@ -226,7 +230,7 @@ class CustomerOrderController extends Controller
 
         return Inertia::render('customer-order/form', [
             'order' => $order ? [
-                ...$order->only(['id', 'order_number', 'customer_id', 'advance_paid', 'notes']),
+                ...$order->only(['id', 'order_number', 'customer_id', 'advance_paid', 'advance_paid_by', 'notes']),
                 'order_date' => $order->order_date?->toDateString(),
                 'delivery_date' => $order->delivery_date?->toDateString(),
                 'items' => $order->items->map->only(['product_id', 'qty', 'rate', 'discount']),
@@ -248,6 +252,7 @@ class CustomerOrderController extends Controller
             'order_date' => $request->validated('order_date'),
             'delivery_date' => $request->validated('delivery_date'),
             'advance_paid' => round((float) ($request->validated('advance_paid') ?? 0), 2),
+            'advance_paid_by' => (float) $request->validated('advance_paid') > 0 ? ($request->validated('advance_paid_by') ?? PaidBy::CASH) : null,
             'notes' => $request->validated('notes'),
         ];
     }

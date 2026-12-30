@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import React, { useState, useMemo } from 'react';
 import { toast } from 'react-hot-toast';
+import PaidByPicker from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import SearchableSelect from '@/Components/SearchableSelect';
@@ -83,6 +84,8 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
         order_date: isEdit && order?.order_date ? order.order_date : getTodayDate(),
         status: isEdit && order?.status ? order.status : 'pending',
         notes: isEdit && order?.notes ? order.notes : '',
+        paid_by: order?.paid_by || '',
+        paid_on: order?.paid_on || '',
         items: initialItems,
     });
 
@@ -439,6 +442,22 @@ export default function CreateOrder({ suppliers = [], customers = [], products =
                                             <p className="text-xs text-red-600 mt-1">{errors.status}</p>
                                         )}
                                     </div>
+                                </div>
+
+                                {/* Payment: sent to MyMoney on the day it was paid */}
+                                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <PaidByPicker
+                                        value={data.paid_by}
+                                        onChange={(value) => setData({ ...data, paid_by: value, paid_on: value ? data.paid_on || new Date().toLocaleDateString('en-CA') : '' })}
+                                        noneLabel="Not paid yet"
+                                    />
+                                    {data.paid_by && (
+                                        <div>
+                                            <label htmlFor="paid_on" className="mb-1 block text-xs font-medium text-gray-700">Paid on</label>
+                                            <input type="date" id="paid_on" max={new Date().toLocaleDateString('en-CA')} value={data.paid_on} onChange={(e) => setData('paid_on', e.target.value)} className="w-full rounded-md border-gray-300 text-sm focus:border-indigo-500 focus:ring-indigo-500" required />
+                                            {errors.paid_on && <p className="mt-1 text-xs text-red-600">{errors.paid_on}</p>}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Selected Contact Info Cards */}

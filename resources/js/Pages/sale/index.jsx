@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import React, { useState, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
+import PaidByPicker, { PAID_BY_LABELS } from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
@@ -11,6 +12,8 @@ import { FaShoppingCart, FaCalendarAlt, FaUser, FaBoxOpen, FaChartLine, FaRupeeS
 import { MdDeleteOutline } from 'react-icons/md';
 import debounce from 'lodash/debounce';
 import { isLoose, formatQty, perUnit } from '@/lib/units';
+
+const localToday = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in the shop's own time
 
 export default function SaleIndex({ invoices, summary, products, customers, filters, isDueOnly = false, staff = [] }) {
     const current_dokan = usePage().props.auth.current_dokan;
@@ -43,6 +46,8 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
         sale_ids: [],
         payment_status: 'full_paid',
         paid_amount: '',
+        paid_by: 'cash',
+        paid_on: '',
     });
 
     const performFilter = useCallback(
@@ -106,6 +111,9 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
             sale_ids: inv.sale_ids,
             payment_status: inv.payment_status || 'full_paid',
             paid_amount: inv.paid_amount || '',
+            // A paid invoice shows how it was paid, so it can be corrected; otherwise this is a new payment today.
+            paid_by: (inv.payment_status === 'full_paid' && inv.payments?.[0]?.paid_by) || 'cash',
+            paid_on: (inv.payment_status === 'full_paid' && inv.payments?.[0]?.paid_on) || localToday(),
         });
         setShowPaymentModal(true);
     };
@@ -212,7 +220,7 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                             {paymentForm.data.payment_status === 'partially_paid' && (
                                 <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 space-y-2">
                                     <label htmlFor="modal_paid_amount" className="block text-xs font-bold text-amber-900">
-                                        Amount Collected Now (₹)
+                                        Total Collected So Far (₹)
                                     </label>
                                     <input
                                         type="number"
@@ -228,6 +236,24 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                     <p className="text-[11px] text-amber-800 font-medium">
                                         Remaining Due Balance: <strong className="font-mono text-red-600">₹{(selectedInvoice.total_amount - (parseFloat(paymentForm.data.paid_amount) || 0)).toFixed(2)}</strong>
                                     </p>
+                                </div>
+                            )}
+
+                            {paymentForm.data.payment_status !== 'credit' && !(selectedInvoice.payment_status === 'full_paid' && selectedInvoice.payments?.length > 1) && (
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <PaidByPicker value={paymentForm.data.paid_by} onChange={(value) => paymentForm.setData('paid_by', value)} />
+                                    <div>
+                                        <label htmlFor="modal_paid_on" className="mb-1 block text-xs font-medium text-gray-700">Paid on</label>
+                                        <input
+                                            type="date"
+                                            id="modal_paid_on"
+                                            max={localToday()}
+                                            className="w-full rounded-md border-gray-300 text-sm"
+                                            value={paymentForm.data.paid_on}
+                                            onChange={(e) => paymentForm.setData('paid_on', e.target.value)}
+                                            required
+                                        />
+                                    </div>
                                 </div>
                             )}
 
@@ -364,6 +390,12 @@ export default function SaleIndex({ invoices, summary, products, customers, filt
                                 <span>Amount Collected (Paid):</span>
                                 <span className="font-mono font-bold text-emerald-800">₹{selectedInvoice.paid_amount}</span>
                             </div>
+                            {selectedInvoice.payments?.filter((p) => p.paid_by).map((p) => (
+                                <div key={`${p.paid_on}-${p.paid_by}`} className="flex justify-between items-center text-xs text-gray-600">
+                                    <span>{PAID_BY_LABELS[p.paid_by]}, {p.paid_on}</span>
+                                    <span className="font-mono">₹{p.amount}</span>
+                                </div>
+                            ))}
                             {selectedInvoice.due_amount > 0 && (
                                 <div className="flex justify-between items-center text-xs text-red-700 font-bold">
                                     <span>Remaining Credit (Due):</span>

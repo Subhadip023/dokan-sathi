@@ -69,6 +69,10 @@ class Dokan extends Model
         return $this->hasMany(License::class, 'dokan_id');
     }
 
+    public function myMoneyConnection(){
+        return $this->hasOne(MyMoneyConnection::class, 'dokan_id');
+    }
+
     public function coustomerGroups(){
         return $this->hasMany(CoustomerGroup::class, 'dokan_id');
     }
