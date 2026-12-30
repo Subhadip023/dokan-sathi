@@ -105,8 +105,11 @@ class StaffController extends Controller
             $updateData['password'] = Hash::make($validated['password']);
         }
 
-        // Only the store owner can earn on the whole shop's sales.
-        if (isset($validated['commission_scope']) && $staffPay->isOwnerOf($staff, $dokan)) {
+        // Only the store owner and partners (co-owner role) can earn on the whole shop's sales.
+        $isPartner = $staffPay->isOwnerOf($staff, $dokan) || (int) $validated['role'] === User::ROLE_ADMIN;
+        if (! $isPartner) {
+            $updateData['commission_scope'] = User::SCOPE_OWN;
+        } elseif (isset($validated['commission_scope'])) {
             $updateData['commission_scope'] = $validated['commission_scope'];
         }
 

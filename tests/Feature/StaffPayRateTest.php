@@ -150,6 +150,26 @@ class StaffPayRateTest extends TestCase
         $this->assertEquals(0, $this->row($this->ravi, '2026-12')['commission_due']);
     }
 
+    public function test_partner_can_earn_on_all_shop_sales_alongside_the_owner(): void
+    {
+        $this->owner->update(['commission_type' => 'profit', 'commission_rate' => 20, 'pay_start_month' => '2026-12']);
+        $partner = User::factory()->create([
+            'role' => User::ROLE_ADMIN, 'dokan_id' => $this->dokan->id, 'pay_start_month' => '2026-12',
+            'commission_type' => 'profit', 'commission_rate' => 15,
+        ]);
+        $this->sale('2026-12-05', 10); // 400 profit, credited to the owner
+        $this->assertEquals(0, $this->row($partner, '2026-12')['commission_due']);
+
+        $this->save($partner, ['commission_scope' => 'all'])->assertSessionHasNoErrors();
+        $this->assertEquals(60, $this->row($partner, '2026-12')['commission_due']);
+        $this->assertEquals(80, $this->row($this->owner, '2026-12')['commission_due']);
+
+        // No longer a partner: back to own sales only.
+        $this->save($partner, ['role' => User::ROLE_EMPLOYEE]);
+        $this->assertSame('own', $partner->fresh()->commission_scope);
+        $this->assertEquals(0, $this->row($partner, '2026-12')['commission_due']);
+    }
+
     public function test_another_shops_sales_never_count(): void
     {
         $this->owner->update(['commission_type' => 'profit', 'commission_rate' => 5, 'commission_scope' => 'all', 'pay_start_month' => '2026-12']);

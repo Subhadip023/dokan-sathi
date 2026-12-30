@@ -290,7 +290,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                     <p className="px-5 py-3 text-[11px] text-gray-500 border-t border-gray-100">
                         Commission counts sales with that person as <strong>Sold by</strong>: their own logged-in sales, or sales where you chose them.
                         Sales with no Sold by (including all sales from before this feature) are the owner's. Change it in Sales → view → Sold by.
-                        “All shop sales” means the owner's commission also counts sales made by staff.
+                        “All shop sales” means an owner's or partner's commission counts every sale, whoever made it.
                         Advances are deducted from the balance. Daily wages are entered as days worked when you pay.
                         Anything not paid is carried forward to the next month, counting from each person's <em>Pay from</em> month (Staff → edit).
                     </p>
