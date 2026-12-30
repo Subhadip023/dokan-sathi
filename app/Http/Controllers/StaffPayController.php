@@ -54,6 +54,7 @@ class StaffPayController extends Controller
             'payment_date' => ['required', 'date_format:Y-m-d'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'note' => ['nullable', 'string', 'max:150'],
+            'paid_by' => \App\Support\PaidBy::RULE,
         ]);
 
         $staff = User::findOrFail($data['user_id']);

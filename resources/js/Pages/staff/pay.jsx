@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
+import PaidByPicker from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
@@ -91,7 +92,7 @@ export default function StaffPay({ statement, paymentTypes }) {
     const [days, setDays] = useState('');
     const [confirmDelete, setConfirmDelete] = useState(null);
 
-    const form = useForm({ user_id: '', type: 'salary', period: month, payment_date: today(), amount: '', note: '' });
+    const form = useForm({ user_id: '', type: 'salary', period: month, payment_date: today(), amount: '', note: '', paid_by: 'cash' });
 
     const goTo = (m) => router.get(route('staff.pay'), { month: m }, { preserveState: false });
 
@@ -101,7 +102,7 @@ export default function StaffPay({ statement, paymentTypes }) {
         setPaying(row);
         setDays('');
         form.clearErrors();
-        form.setData({ user_id: row.id, type, period: month, payment_date: today(), amount: amount > 0 ? String(amount) : '', note: '' });
+        form.setData({ user_id: row.id, type, period: month, payment_date: today(), amount: amount > 0 ? String(amount) : '', note: '', paid_by: 'cash' });
     };
 
     const changeType = (type) => {
@@ -380,6 +381,8 @@ export default function StaffPay({ statement, paymentTypes }) {
                                 <TextInput id="pay_days" type="number" min="0" step="0.5" className="mt-1 block w-full text-sm" value={days} onChange={(e) => changeDays(e.target.value)} />
                             </div>
                         )}
+
+                        <PaidByPicker value={form.data.paid_by} onChange={(value) => form.setData('paid_by', value)} />
 
                         <div>
                             <InputLabel htmlFor="pay_amount" value="Amount (₹)" />

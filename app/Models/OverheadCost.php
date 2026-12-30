@@ -15,6 +15,7 @@ class OverheadCost extends Model
         'cost_date',
         'description',
         'amount',
+        'paid_by',
     ];
 
     protected $casts = [

@@ -67,6 +67,9 @@ return [
 
     'timezone' => env('APP_TIMEZONE', 'UTC'),
 
+    // Decides what "today" is for payments and MyMoney. Timestamps are still stored in the timezone above.
+    'shop_timezone' => env('APP_SHOP_TIMEZONE', 'Asia/Kolkata'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

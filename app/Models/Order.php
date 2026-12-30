@@ -17,6 +17,8 @@ class Order extends Model
         'order_date',
         'status',
         'total_amount',
+        'paid_by',
+        'paid_on',
         'notes',
         'added_by',
         'edited_by',

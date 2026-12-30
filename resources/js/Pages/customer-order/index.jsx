@@ -6,6 +6,7 @@ import debounce from 'lodash/debounce';
 import { FaPlus, FaTruck, FaEdit, FaTimes, FaTrash, FaFilePdf, FaSearch } from 'react-icons/fa';
 import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
+import PaidByPicker from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import { formatQty } from '@/lib/units';
@@ -28,11 +29,11 @@ export default function CustomerOrderIndex({ orders, summary, filters }) {
     const reload = (params) => router.get(route('customer-orders.index'), { search, status: filters.status, ...params }, { preserveState: true, replace: true });
     const debouncedSearch = useCallback(debounce((value, status) => router.get(route('customer-orders.index'), { search: value, status }, { preserveState: true, replace: true }), 400), []);
 
-    const deliverForm = useForm({ sale_date: today(), paid_now: 0 });
+    const deliverForm = useForm({ sale_date: today(), paid_now: 0, paid_by: 'cash' });
 
     const openDeliver = (order) => {
         deliverForm.clearErrors();
-        deliverForm.setData({ sale_date: today(), paid_now: order.balance });
+        deliverForm.setData({ sale_date: today(), paid_now: order.balance, paid_by: 'cash' });
         setDelivering(order);
     };
 
@@ -193,6 +194,9 @@ export default function CustomerOrderIndex({ orders, summary, filters }) {
                                 {deliverForm.errors.paid_now && <p className="mt-1 text-xs text-red-600">{deliverForm.errors.paid_now}</p>}
                             </div>
                         </div>
+                        {parseFloat(deliverForm.data.paid_now) > 0 && (
+                            <PaidByPicker value={deliverForm.data.paid_by} onChange={(value) => deliverForm.setData('paid_by', value)} />
+                        )}
                         <dl className="space-y-1 rounded-lg bg-gray-50 p-3 text-sm">
                             <div className="flex justify-between"><dt className="text-gray-600">Order total</dt><dd className="font-mono">{money(delivering.total)}</dd></div>
                             <div className="flex justify-between"><dt className="text-gray-600">Advance + paid now</dt><dd className="font-mono">{money(paidAtDelivery)}</dd></div>

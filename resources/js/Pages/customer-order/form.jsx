@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { toast } from 'react-hot-toast';
 import { FaArrowLeft, FaPlus, FaTrash, FaUser, FaExclamationTriangle } from 'react-icons/fa';
 import SearchableSelect from '@/Components/SearchableSelect';
+import PaidByPicker from '@/Components/PaidByPicker';
 import PrimaryButton from '@/Components/PrimaryButton';
 import { groupFamiliesTogether } from '@/lib/sortSizes';
 import { getEffectiveRate, getFixedPrice, getListRate } from '@/lib/pricing';
@@ -20,6 +21,7 @@ export default function CustomerOrderForm({ order = null, customers = [], produc
         order_date: order?.order_date || today(),
         delivery_date: order?.delivery_date || '',
         advance_paid: order?.advance_paid ?? 0,
+        advance_paid_by: order?.advance_paid_by || 'cash',
         notes: order?.notes || '',
         items: order?.items?.length
             ? order.items.map((i) => ({ ...i, product_id: String(i.product_id) }))
@@ -198,6 +200,9 @@ export default function CustomerOrderForm({ order = null, customers = [], produc
                             <input id="advance_paid" type="number" inputMode="decimal" min="0" step="0.01" value={data.advance_paid} onChange={(e) => setData('advance_paid', e.target.value)} className="w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500" />
                             {fieldError('advance_paid')}
                         </div>
+                        {parseFloat(data.advance_paid) > 0 && (
+                            <PaidByPicker label="Advance paid by" value={data.advance_paid_by} onChange={(value) => setData('advance_paid_by', value)} />
+                        )}
                         <div>
                             <label htmlFor="notes" className="mb-1 block text-xs font-medium text-gray-700">Notes</label>
                             <textarea id="notes" rows={2} value={data.notes} onChange={(e) => setData('notes', e.target.value)} placeholder="e.g. deliver to shop, call before coming" className="w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500" />

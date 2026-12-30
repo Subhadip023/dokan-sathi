@@ -126,6 +126,8 @@ class OrderController extends Controller
                 'order_date' => $validated['order_date'],
                 'status' => $validated['status'],
                 'total_amount' => round($totalAmount, 2),
+                'paid_by' => $validated['paid_by'] ?? null,
+                'paid_on' => isset($validated['paid_by']) ? $validated['paid_on'] : null,
                 'notes' => $validated['notes'] ?? null,
                 'added_by' => $user->id,
                 'edited_by' => $user->id,
@@ -291,6 +293,8 @@ class OrderController extends Controller
                 'order_date' => $validated['order_date'],
                 'status' => $newStatus,
                 'total_amount' => round($totalAmount, 2),
+                'paid_by' => $validated['paid_by'] ?? null,
+                'paid_on' => isset($validated['paid_by']) ? $validated['paid_on'] : null,
                 'notes' => $validated['notes'] ?? null,
                 'edited_by' => $request->user()->id,
             ]);

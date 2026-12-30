@@ -63,6 +63,7 @@ class OverheadCostController extends Controller
             'cost_date' => $request->cost_date,
             'description' => $request->description,
             'amount' => $request->amount,
+            'paid_by' => $request->paid_by,
         ]);
 
         return redirect()->route('overhead-costs.index')->with('success', 'Overhead cost recorded successfully.');
@@ -82,6 +83,7 @@ class OverheadCostController extends Controller
             'cost_date' => $request->cost_date,
             'description' => $request->description,
             'amount' => $request->amount,
+            'paid_by' => $request->paid_by,
         ]);
 
         return redirect()->route('overhead-costs.index')->with('success', 'Overhead cost updated successfully.');

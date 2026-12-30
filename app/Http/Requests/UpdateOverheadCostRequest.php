@@ -26,6 +26,7 @@ class UpdateOverheadCostRequest extends FormRequest
             'cost_date' => 'required|date',
             'description' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
+            'paid_by' => \App\Support\PaidBy::RULE,
             'dokan_id' => [
                 'required',
                 Rule::exists('dokans', 'id')->where(function ($query) {

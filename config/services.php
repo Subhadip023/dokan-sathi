@@ -28,6 +28,11 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    // Fixed here rather than typed in by shop owners, so the server can't be pointed at other addresses.
+    'my_money' => [
+        'url' => env('MY_MONEY_URL', 'https://mymoney.subhadip.info/api'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

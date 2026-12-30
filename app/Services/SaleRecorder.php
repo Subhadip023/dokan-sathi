@@ -7,6 +7,7 @@ use App\Models\CoustomerGroup;
 use App\Models\Dokan;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Support\PaidBy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,9 +20,14 @@ use Illuminate\Validation\ValidationException;
  */
 class SaleRecorder
 {
+    public function __construct(private SalePaymentLedger $ledger)
+    {
+    }
+
     /**
      * @param  array<int, array{product_id:int|string, qty:int|float|string, rate?:mixed, discount?:mixed}>  $items
      * @param  string  $paymentStatus  full_paid | partially_paid | credit
+     * @param  array{amount: float, paid_by: ?string, paid_on: string}|null  $advance  the part of the payment received earlier
      * @param  string  $errorPrefix  validation keys become "{$errorPrefix}.{index}.qty" etc.
      * @return Collection<int, Sale>
      */
@@ -36,12 +42,14 @@ class SaleRecorder
         ?int $customerOrderId = null,
         string $errorPrefix = 'items',
         ?int $soldBy = null,
+        ?string $paidBy = PaidBy::CASH,
+        ?array $advance = null,
     ): Collection {
         // Staff member credited with the sale (commission). An employee is credited with their
         // own sales; NULL means the owner's sale (counts towards the owner's commission).
         $soldBy ??= auth()->user()?->isEmployee() ? auth()->id() : null;
 
-        return DB::transaction(function () use ($dokan, $items, $saleDate, $customerId, $paymentStatus, $paidAmount, $orderDiscount, $customerOrderId, $errorPrefix, $soldBy) {
+        return DB::transaction(function () use ($dokan, $items, $saleDate, $customerId, $paymentStatus, $paidAmount, $orderDiscount, $customerOrderId, $errorPrefix, $soldBy, $paidBy, $advance) {
             $items = array_values($items);
             $numItems = count($items);
             $extraDiscountPerItem = ($numItems > 0 && $orderDiscount > 0) ? $orderDiscount / $numItems : 0;
@@ -92,6 +100,7 @@ class SaleRecorder
             }
 
             $sales = collect();
+            $advanceLeft = $advance['amount'] ?? 0;
             foreach ($preparedItems as $prep) {
                 $product = $prep['product'];
                 $itemAmount = $prep['item_total_amount'];
@@ -104,7 +113,7 @@ class SaleRecorder
                     $itemDue = 0;
                 }
 
-                $sales->push(Sale::create([
+                $sale = Sale::create([
                     'dokan_id' => $dokan->id,
                     'sale_date' => $saleDate,
                     'customer_id' => $customerId ?: null,
@@ -125,7 +134,16 @@ class SaleRecorder
                     'payment_status' => $paymentStatus,
                     'paid_amount' => $itemPaid,
                     'due_amount' => $itemDue,
-                ]));
+                ]);
+                $sales->push($sale);
+
+                // The advance keeps its own date and method; the rest was paid with the sale.
+                $fromAdvance = round(min($advanceLeft, $sale->collected), 2);
+                if ($fromAdvance > 0) {
+                    $sale->payments()->create(['amount' => $fromAdvance, 'paid_by' => $advance['paid_by'], 'paid_on' => $advance['paid_on']]);
+                    $advanceLeft -= $fromAdvance;
+                }
+                $this->ledger->settle($sale, $paidBy, $saleDate);
 
                 $product->decrement('purchased_packets', $prep['qty']);
             }

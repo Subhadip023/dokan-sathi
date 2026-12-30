@@ -8,6 +8,7 @@ use App\Models\Sale;
 use App\Models\StaffPayment;
 use App\Models\StaffPayRate;
 use App\Models\User;
+use App\Support\PaidBy;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -307,6 +308,7 @@ class StaffPayService
                 'cost_date' => $data['payment_date'],
                 'description' => mb_substr($description, 0, 255),
                 'amount' => $data['amount'],
+                'paid_by' => $data['paid_by'] ?? PaidBy::CASH,
             ]);
 
             return StaffPayment::create([

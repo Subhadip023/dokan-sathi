@@ -46,6 +46,7 @@ class StoreSaleRequest extends FormRequest
             'order_discount' => 'nullable|numeric|min:0',
             'payment_status' => 'nullable|string|in:full_paid,partially_paid,credit',
             'paid_amount' => 'nullable|numeric|min:0',
+            'paid_by' => \App\Support\PaidBy::RULE,
             // Staff credited with the sale; checked against the store in StaffPayService::resolveSeller.
             'sold_by' => 'nullable|integer',
             'dokan_id' => [

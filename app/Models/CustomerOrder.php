@@ -22,6 +22,7 @@ class CustomerOrder extends Model
         'delivery_date',
         'status',
         'advance_paid',
+        'advance_paid_by',
         'notes',
         'delivered_at',
         'added_by',

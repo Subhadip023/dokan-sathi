@@ -70,6 +70,21 @@ class Sale extends Model
         return $this->belongsTo(CustomerOrder::class);
     }
 
+    public function payments()
+    {
+        return $this->hasMany(SalePayment::class);
+    }
+
+    /** What the customer has paid so far. */
+    public function getCollectedAttribute(): float
+    {
+        return match ($this->payment_status) {
+            self::STATUS_CREDIT => 0.0,
+            self::STATUS_PARTIALLY_PAID => min($this->total_amount, (float) $this->paid_amount),
+            default => $this->total_amount,
+        };
+    }
+
     // qty is stored in PACKETS (or in kg/litre/... for loose units). rate & cost_rate are price PER PACKET / PER UNIT.
     // total_amount = (packets * rate_per_packet) - discount
     public function getTotalAmountAttribute(): float
