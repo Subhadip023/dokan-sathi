@@ -6,6 +6,7 @@ use App\Models\Dokan;
 use App\Models\OverheadCost;
 use App\Models\Sale;
 use App\Models\StaffPayment;
+use App\Models\StaffPayRate;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -74,25 +75,78 @@ class StaffPayService
         return (int) $user->dokan_id === (int) $dokan->id || (int) $user->id === (int) $dokan->owner_id;
     }
 
+    /** Pay that applied to a person in a month. */
+    private function rateFor(User $u, string $month): array
+    {
+        $rates = $u->payRates;
+        // Months before the first row use the first row ("Pay from" decides if anything is owed).
+        $source = $rates->where('from_month', '<=', $month)->last() ?? $rates->first() ?? $u;
+
+        return $this->payOf($source);
+    }
+
+    private function payOf(User|StaffPayRate $source): array
+    {
+        return [
+            'salary_type' => $source->salary_type ?? User::SALARY_NONE,
+            'salary_amount' => (float) $source->salary_amount,
+            'commission_type' => $source->commission_type ?? User::COMMISSION_NONE,
+            'commission_rate' => (float) $source->commission_rate,
+            'commission_scope' => $source->commission_scope ?? User::SCOPE_OWN,
+        ];
+    }
+
+    /**
+     * Set a person's pay from $fromMonth onwards. Earlier months keep the pay they had.
+     * $attributes are the user fields to save, pay fields included.
+     */
+    public function changePay(User $u, array $attributes, string $fromMonth): void
+    {
+        DB::transaction(function () use ($u, $attributes, $fromMonth) {
+            $u->load('payRates');
+            $old = $this->payOf($u);
+            $oldThen = $this->rateFor($u, $fromMonth);
+            $hasLaterRates = $u->payRates->where('from_month', '>', $fromMonth)->isNotEmpty();
+
+            $u->update($attributes);
+            $new = $this->payOf($u);
+
+            if ($new === $oldThen && ! $hasLaterRates) {
+                return;
+            }
+            if ($u->payRates->isEmpty()) {
+                if ($old['salary_type'] === User::SALARY_NONE && $old['commission_type'] === User::COMMISSION_NONE) {
+                    return; // first time pay is set: there is no earlier pay to remember
+                }
+                $u->payRates()->create(['from_month' => $u->getOriginal('pay_start_month') ?? '2000-01'] + $old);
+            }
+
+            $u->payRates()->where('from_month', '>=', $fromMonth)->delete();
+            $u->payRates()->create(['from_month' => $fromMonth] + $new);
+            $u->unsetRelation('payRates');
+        });
+    }
+
     /**
      * Earned / paid / balance for one person in one month.
      * Salary and commission only count from the person's "Pay from" month.
      */
     private function monthFigures(User $u, string $month, Collection $sales, Collection $payments): array
     {
+        $rate = $this->rateFor($u, $month);
         $active = ! $u->pay_start_month || $month >= $u->pay_start_month;
 
         $revenue = $sales->sum(fn (Sale $s) => $s->total_amount);
         $profit = $sales->sum(fn (Sale $s) => $s->profit);
-        $base = match ($u->commission_type) {
+        $base = match ($rate['commission_type']) {
             User::COMMISSION_PROFIT => max(0, $profit),
             User::COMMISSION_SALES => max(0, $revenue),
             default => 0,
         };
-        $commissionDue = $active ? round($base * ((float) $u->commission_rate) / 100, 2) : 0.0;
+        $commissionDue = $active ? round($base * $rate['commission_rate'] / 100, 2) : 0.0;
 
         // Daily wage depends on days worked, which the app doesn't track: entered when paying.
-        $salaryDue = ($active && $u->salary_type === User::SALARY_MONTHLY) ? round((float) $u->salary_amount, 2) : null;
+        $salaryDue = ($active && $rate['salary_type'] === User::SALARY_MONTHLY) ? round($rate['salary_amount'], 2) : null;
 
         $sum = fn (string $type) => round((float) $payments->where('type', $type)->sum('amount'), 2);
         $salaryPaid = $sum(StaffPayment::TYPE_SALARY);
@@ -128,7 +182,7 @@ class StaffPayService
     {
         $start = Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfMonth();
         $end = $start->copy()->endOfMonth();
-        $staff = $this->staffOf($dokan);
+        $staff = $this->staffOf($dokan)->load('payRates');
 
         // Earliest month any unpaid balance can come from.
         $firstMonth = $staff->pluck('pay_start_month')->filter()->min() ?? $month;
@@ -150,20 +204,28 @@ class StaffPayService
 
         $payments = $allPayments->where('period', $month)->values();
 
-        $rows = $staff->map(function (User $u) use ($dokan, $month, $allSales, $allPayments, $sellerOf, $monthOf) {
-            $mySales = $allSales->filter(fn (Sale $s) => (int) $sellerOf($s) === (int) $u->id);
+        $shopSalesByMonth = $allSales->groupBy(fn (Sale $s) => $monthOf($s->sale_date));
+
+        $rows = $staff->map(function (User $u) use ($dokan, $month, $shopSalesByMonth, $allPayments, $sellerOf) {
+            // Sales the person's commission counts in a month: their own, or the whole shop's.
+            $salesIn = function (string $m) use ($u, $shopSalesByMonth, $sellerOf) {
+                $sales = $shopSalesByMonth->get($m, collect());
+
+                return $this->rateFor($u, $m)['commission_scope'] === User::SCOPE_ALL
+                    ? $sales
+                    : $sales->filter(fn (Sale $s) => (int) $sellerOf($s) === (int) $u->id);
+            };
             $myPayments = $allPayments->where('user_id', $u->id);
-            $salesByMonth = $mySales->groupBy(fn (Sale $s) => $monthOf($s->sale_date));
             $paymentsByMonth = $myPayments->groupBy('period');
 
-            $now = $this->monthFigures($u, $month, $salesByMonth->get($month, collect()), $paymentsByMonth->get($month, collect()));
+            $now = $this->monthFigures($u, $month, $salesIn($month), $paymentsByMonth->get($month, collect()));
 
             // Unpaid balance from earlier months (from "Pay from" onwards), carried forward.
             $previous = 0.0;
             if ($u->pay_start_month && $u->pay_start_month < $month) {
                 for ($m = Carbon::createFromFormat('Y-m-d', $u->pay_start_month.'-01'); $m->format('Y-m') < $month; $m->addMonthNoOverflow()) {
                     $k = $m->format('Y-m');
-                    $previous += $this->monthFigures($u, $k, $salesByMonth->get($k, collect()), $paymentsByMonth->get($k, collect()))['balance'];
+                    $previous += $this->monthFigures($u, $k, $salesIn($k), $paymentsByMonth->get($k, collect()))['balance'];
                 }
             }
             // Payments recorded against months before "Pay from" still reduce what is owed.
@@ -174,17 +236,14 @@ class StaffPayService
             }
             $previous = round($previous, 2);
 
-            $mine = $salesByMonth->get($month, collect());
+            $mine = $salesIn($month);
 
             return [
                 'id' => $u->id,
                 'name' => $u->name,
                 'phone' => $u->phone,
                 'is_owner' => (int) $u->id === (int) $dokan->owner_id,
-                'salary_type' => $u->salary_type ?? User::SALARY_NONE,
-                'salary_amount' => (float) $u->salary_amount,
-                'commission_type' => $u->commission_type ?? User::COMMISSION_NONE,
-                'commission_rate' => (float) $u->commission_rate,
+                ...$this->rateFor($u, $month),
                 'pay_start_month' => $u->pay_start_month,
                 'sales_count' => $mine->count(),
                 'sales_revenue' => round($now['revenue'], 2),
@@ -204,8 +263,8 @@ class StaffPayService
                 'balance' => round($now['balance'] + $previous, 2),
             ];
         })
-            // Hide the owner unless they have pay set up or were paid this month.
-            ->filter(fn ($r) => ! $r['is_owner'] || $r['salary_type'] !== 'none' || $r['commission_type'] !== 'none' || $r['total_paid'] > 0)
+            // Hide the owner unless they have pay set up, were paid this month or are still owed.
+            ->filter(fn ($r) => ! $r['is_owner'] || $r['salary_type'] !== 'none' || $r['commission_type'] !== 'none' || $r['total_paid'] > 0 || $r['balance'] != 0)
             ->values();
 
         return [

@@ -232,6 +232,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                                             <span className="text-xs text-gray-500">{payLabel(r) || 'Pay not set'}</span>
                                         </td>
                                         <td className="py-3 px-4 text-xs text-gray-700">
+                                            {r.commission_scope === 'all' && <span className="block font-semibold text-indigo-700">All shop sales</span>}
                                             {r.sales_count > 0 ? (
                                                 <>
                                                     <span className="block">{r.sales_count} item{r.sales_count === 1 ? '' : 's'} · {inr(r.sales_revenue)}</span>
@@ -289,6 +290,7 @@ export default function StaffPay({ statement, paymentTypes }) {
                     <p className="px-5 py-3 text-[11px] text-gray-500 border-t border-gray-100">
                         Commission counts sales with that person as <strong>Sold by</strong>: their own logged-in sales, or sales where you chose them.
                         Sales with no Sold by (including all sales from before this feature) are the owner's. Change it in Sales → view → Sold by.
+                        “All shop sales” means the owner's commission also counts sales made by staff.
                         Advances are deducted from the balance. Daily wages are entered as days worked when you pay.
                         Anything not paid is carried forward to the next month, counting from each person's <em>Pay from</em> month (Staff → edit).
                     </p>

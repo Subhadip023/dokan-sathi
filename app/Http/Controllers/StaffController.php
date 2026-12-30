@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\StaffPayService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -34,6 +35,7 @@ class StaffController extends Controller
         return Inertia::render('staff/index', [
             'staff' => $staff,
             'dokan' => $dokan,
+            'currentMonth' => now()->format('Y-m'),
         ]);
     }
 
@@ -72,7 +74,7 @@ class StaffController extends Controller
     /**
      * Update the specified staff member in storage.
      */
-    public function update(Request $request, User $staff)
+    public function update(Request $request, User $staff, StaffPayService $staffPay)
     {
         $user = $request->user();
         if (!$user->isOwner()) {
@@ -103,7 +105,12 @@ class StaffController extends Controller
             $updateData['password'] = Hash::make($validated['password']);
         }
 
-        $staff->update($updateData);
+        // Only the store owner can earn on the whole shop's sales.
+        if (isset($validated['commission_scope']) && $staffPay->isOwnerOf($staff, $dokan)) {
+            $updateData['commission_scope'] = $validated['commission_scope'];
+        }
+
+        $staffPay->changePay($staff, $updateData, $validated['pay_change_month'] ?? now()->format('Y-m'));
 
         return redirect()->back()->with('success', 'Staff member updated successfully!');
     }
@@ -116,7 +123,10 @@ class StaffController extends Controller
             'salary_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'commission_type' => ['nullable', Rule::in(User::COMMISSION_TYPES)],
             'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'commission_scope' => ['nullable', Rule::in(User::COMMISSION_SCOPES)],
             'pay_start_month' => ['nullable', 'date_format:Y-m'],
+            // Month a change of pay applies from; earlier months keep the old pay.
+            'pay_change_month' => ['nullable', 'date_format:Y-m', 'before_or_equal:'.now()->format('Y-m')],
         ];
     }
 
