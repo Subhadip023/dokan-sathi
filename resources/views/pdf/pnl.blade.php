@@ -23,6 +23,7 @@
         .header { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
         .meta { color: #475569; font-size: 9px; }
         table { width: 100%; border-collapse: collapse; }
+        tr { page-break-inside: avoid; }
         th, td { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }
         th { background: #f1f5f9; text-align: left; font-size: 9px; text-transform: uppercase; }
         .r { text-align: right; }
@@ -109,7 +110,13 @@
             @foreach($productPerformance as $i => $p)
                 <tr>
                     <td>{{ $i + 1 }}</td>
-                    <td>{{ $p['product_name'] }}</td>
+                    <td>
+                        {{ $p['product_name'] }}
+                        <div class="small" style="color: #475569;">
+                            @if($p['size'])<strong>Size: {{ $p['size'] }}</strong> &middot; @endif{{ \App\Models\Product::unitIsLoose($p['unit']) ? 'Loose ('.$p['unit'].')' : 'Pack of '.$p['packet_size'].' pcs' }}
+                            @if($p['product_description'])<br>{{ $p['product_description'] }}@endif
+                        </div>
+                    </td>
                     <td class="r mono">{{ rtrim(rtrim(number_format($p['packets_sold'], 3, '.', ''), '0'), '.') }}</td>
                     <td class="r mono">{{ number_format($p['revenue'], 2) }}</td>
                     <td class="r mono">{{ number_format($p['cost'], 2) }}</td>

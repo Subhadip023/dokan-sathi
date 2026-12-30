@@ -185,6 +185,7 @@ class PnlCalculator
 
             return [
                 'product_name' => $first->product ? $first->product->name : 'Unknown Product',
+                'size' => $first->product?->variant_label,
                 'product_description' => $description,
                 'description' => $description,
                 'packet_size' => $packetSize,

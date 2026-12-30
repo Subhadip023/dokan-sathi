@@ -480,8 +480,9 @@ export default function PnLReport({ filters, summary, comparison, monthly = [], 
                                             <td className="py-3 px-4 text-xs font-mono text-gray-400">{idx + 1}</td>
                                             <td className="py-3 px-4">
                                                 <span className="font-semibold text-gray-900 block">{p.product_name}</span>
+                                                {p.size && <span className="text-xs font-medium text-gray-700 block mt-0.5">Size: {p.size}</span>}
                                                 {(p.product_description || p.description) && (
-                                                    <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs truncate" title={p.product_description || p.description}>
+                                                    <span className="text-xs text-gray-500 italic block mt-0.5 max-w-xs whitespace-normal break-words">
                                                         {p.product_description || p.description}
                                                     </span>
                                                 )}
