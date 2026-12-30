@@ -155,6 +155,40 @@ class PnlReportTest extends TestCase
         $zip->close();
     }
 
+    public function test_products_show_size_and_description_everywhere(): void
+    {
+        $this->envelope->update(['variant_label' => '6 x 8 inch', 'description' => 'White, 70 gsm']);
+        $this->sale('2026-12-01', 5, 100);
+        $range = ['start_date' => '2026-12-01', 'end_date' => '2026-12-31'];
+
+        $props = [];
+        $this->actingAs($this->owner)->get(route('reports.pnl', $range))
+            ->assertInertia(function (Assert $page) use (&$props) {
+                $page->where('productPerformance.0.size', '6 x 8 inch')
+                    ->where('productPerformance.0.product_description', 'White, 70 gsm');
+                $props = $page->toArray()['props'];
+            });
+
+        $html = view('pdf.pnl', [
+            ...array_intersect_key($props, array_flip(['filters', 'summary', 'comparison', 'monthly', 'productPerformance'])),
+            'overheadCosts' => [], 'dokan' => $this->dokan, 'generatedAt' => 'now',
+        ])->render();
+        $this->assertStringContainsString('Size: 6 x 8 inch', $html);
+        $this->assertStringContainsString('Pack of 100 pcs', $html);
+        $this->assertStringContainsString('White, 70 gsm', $html);
+
+        $file = $this->get(route('reports.pnl.excel', $range))->baseResponse->getFile()->getPathname();
+        $zip = new \ZipArchive;
+        $zip->open($file);
+        $sheet = $zip->getFromName('xl/worksheets/sheet3.xml');
+        $zip->close();
+        $this->assertStringContainsString('6 x 8 inch', $sheet);
+        // The new column must not break the formulas.
+        $this->assertStringContainsString('<f>H2-I2</f><v>200</v>', $sheet);
+        $this->assertStringContainsString('<f>IF(H2=0,0,J2/H2)</f>', $sheet);
+        $this->assertStringContainsString('<f>SUM(J2:J2)</f>', $sheet);
+    }
+
     public function test_employee_cannot_see_report_and_bad_dates_are_rejected(): void
     {
         $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'dokan_id' => $this->dokan->id]);

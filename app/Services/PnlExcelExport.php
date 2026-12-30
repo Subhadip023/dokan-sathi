@@ -129,7 +129,7 @@ class PnlExcelExport
     private function productSheet(X $book, $products): void
     {
         $rows = [[
-            ['v' => '#', 's' => X::HEADER], ['v' => 'Product', 's' => X::HEADER], ['v' => 'Description', 's' => X::HEADER],
+            ['v' => '#', 's' => X::HEADER], ['v' => 'Product', 's' => X::HEADER], ['v' => 'Size', 's' => X::HEADER], ['v' => 'Description', 's' => X::HEADER],
             ['v' => 'Unit', 's' => X::HEADER], ['v' => 'Packet Size', 's' => X::HEADER], ['v' => 'Qty Sold', 's' => X::HEADER],
             ['v' => 'Revenue', 's' => X::HEADER], ['v' => 'Cost', 's' => X::HEADER], ['v' => 'Gross Profit', 's' => X::HEADER],
             ['v' => 'Margin', 's' => X::HEADER],
@@ -140,14 +140,15 @@ class PnlExcelExport
             $rows[] = [
                 $i + 1,
                 (string) $p['product_name'],
+                (string) ($p['size'] ?? ''),
                 (string) ($p['product_description'] ?? ''),
                 (string) $p['unit'],
                 (int) $p['packet_size'],
                 (float) $p['packets_sold'],
                 ['v' => (float) $p['revenue'], 's' => X::MONEY],
                 ['v' => (float) $p['cost'], 's' => X::MONEY],
-                ['v' => (float) $p['profit'], 'f' => "G{$r}-H{$r}", 's' => X::MONEY],
-                ['v' => $p['margin'], 'f' => "IF(G{$r}=0,0,I{$r}/G{$r})", 's' => X::PERCENT],
+                ['v' => (float) $p['profit'], 'f' => "H{$r}-I{$r}", 's' => X::MONEY],
+                ['v' => $p['margin'], 'f' => "IF(H{$r}=0,0,J{$r}/H{$r})", 's' => X::PERCENT],
             ];
         }
 
@@ -155,15 +156,15 @@ class PnlExcelExport
         if ($last > 1) {
             $t = $last + 1;
             $rows[] = [
-                null, ['v' => 'Total', 's' => X::BOLD], null, null, null, null,
-                ['v' => (float) collect($products)->sum('revenue'), 'f' => "SUM(G2:G{$last})", 's' => X::MONEY_BOLD],
-                ['v' => (float) collect($products)->sum('cost'), 'f' => "SUM(H2:H{$last})", 's' => X::MONEY_BOLD],
-                ['v' => (float) collect($products)->sum('profit'), 'f' => "SUM(I2:I{$last})", 's' => X::MONEY_BOLD],
-                ['v' => null, 'f' => "IF(G{$t}=0,0,I{$t}/G{$t})", 's' => X::PERCENT],
+                null, ['v' => 'Total', 's' => X::BOLD], null, null, null, null, null,
+                ['v' => (float) collect($products)->sum('revenue'), 'f' => "SUM(H2:H{$last})", 's' => X::MONEY_BOLD],
+                ['v' => (float) collect($products)->sum('cost'), 'f' => "SUM(I2:I{$last})", 's' => X::MONEY_BOLD],
+                ['v' => (float) collect($products)->sum('profit'), 'f' => "SUM(J2:J{$last})", 's' => X::MONEY_BOLD],
+                ['v' => null, 'f' => "IF(H{$t}=0,0,J{$t}/H{$t})", 's' => X::PERCENT],
             ];
         }
 
-        $book->addSheet('Products', $rows, [5, 34, 30, 8, 11, 10, 14, 14, 14, 9]);
+        $book->addSheet('Products', $rows, [5, 34, 14, 30, 8, 11, 10, 14, 14, 14, 9]);
     }
 
     private function overheadSheet(X $book, $costs): void
