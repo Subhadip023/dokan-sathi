@@ -26,7 +26,7 @@ import {
 const selectClass = 'mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm';
 
 /** Salary & commission inputs, shared by the Add and Edit forms. */
-function PayFields({ form, prefix, member = null, isStoreOwner = false, currentMonth }) {
+function PayFields({ form, prefix, member = null, isPartner = false, currentMonth }) {
     const { data, setData, errors } = form;
     const hadPay = member && ((member.salary_type || 'none') !== 'none' || (member.commission_type || 'none') !== 'none');
     const payChanged = hadPay && (
@@ -34,7 +34,7 @@ function PayFields({ form, prefix, member = null, isStoreOwner = false, currentM
         || data.commission_type !== (member.commission_type || 'none')
         || (data.salary_type !== 'none' && Number(data.salary_amount) !== Number(member.salary_amount))
         || (data.commission_type !== 'none' && Number(data.commission_rate) !== Number(member.commission_rate))
-        || (isStoreOwner && data.commission_scope !== member.commission_scope)
+        || (isPartner && data.commission_scope !== member.commission_scope)
     );
     return (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
@@ -85,12 +85,12 @@ function PayFields({ form, prefix, member = null, isStoreOwner = false, currentM
                     <InputError message={errors.commission_rate} className="mt-1" />
                 </div>
             </div>
-            {isStoreOwner && data.commission_type !== 'none' && (
+            {isPartner && data.commission_type !== 'none' && (
                 <div>
                     <InputLabel htmlFor={`${prefix}_commission_scope`} value="Commission counts" />
                     <select id={`${prefix}_commission_scope`} className={selectClass} value={data.commission_scope} onChange={(e) => setData('commission_scope', e.target.value)}>
                         <option value="all">All shop sales, including staff sales</option>
-                        <option value="own">Only my own sales</option>
+                        <option value="own">Only sales with this person as Sold by</option>
                     </select>
                     <InputError message={errors.commission_scope} className="mt-1" />
                 </div>
@@ -126,7 +126,7 @@ function PayFields({ form, prefix, member = null, isStoreOwner = false, currentM
             )}
             {data.commission_type !== 'none' && (
                 <p className="text-[11px] text-gray-500">
-                    {!isStoreOwner && 'Commission counts only the sales with this person as Sold by.'}
+                    {!isPartner && 'Commission counts only the sales with this person as Sold by.'}
                     {data.commission_type === 'sales' && ' On thin margins, % of sales can eat most of your profit.'}
                 </p>
             )}
@@ -529,7 +529,7 @@ export default function StaffIndex({ staff, dokan, currentMonth }) {
                         <InputError message={editForm.errors.role} className="mt-1" />
                     </div>
 
-                    <PayFields form={editForm} prefix="edit" member={editingStaff} isStoreOwner={editingStaff?.id === dokan.owner_id} currentMonth={currentMonth} />
+                    <PayFields form={editForm} prefix="edit" member={editingStaff} isPartner={editingStaff?.id === dokan.owner_id || Number(editForm.data.role) === 1} currentMonth={currentMonth} />
 
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <SecondaryButton type="button" onClick={() => setEditingStaff(null)}>

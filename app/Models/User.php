@@ -26,7 +26,7 @@ class User extends Authenticatable
     const COMMISSION_TYPES = [self::COMMISSION_NONE, self::COMMISSION_PROFIT, self::COMMISSION_SALES];
 
     const SCOPE_OWN = 'own'; // commission on sales credited to the person
-    const SCOPE_ALL = 'all'; // commission on every sale of the shop (store owner only)
+    const SCOPE_ALL = 'all'; // commission on every sale of the shop (owner and partners only)
     const COMMISSION_SCOPES = [self::SCOPE_OWN, self::SCOPE_ALL];
 
     /**
