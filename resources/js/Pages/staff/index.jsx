@@ -26,8 +26,16 @@ import {
 const selectClass = 'mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-2xs text-sm';
 
 /** Salary & commission inputs, shared by the Add and Edit forms. */
-function PayFields({ form, prefix }) {
+function PayFields({ form, prefix, member = null, isStoreOwner = false, currentMonth }) {
     const { data, setData, errors } = form;
+    const hadPay = member && ((member.salary_type || 'none') !== 'none' || (member.commission_type || 'none') !== 'none');
+    const payChanged = hadPay && (
+        data.salary_type !== (member.salary_type || 'none')
+        || data.commission_type !== (member.commission_type || 'none')
+        || (data.salary_type !== 'none' && Number(data.salary_amount) !== Number(member.salary_amount))
+        || (data.commission_type !== 'none' && Number(data.commission_rate) !== Number(member.commission_rate))
+        || (isStoreOwner && data.commission_scope !== member.commission_scope)
+    );
     return (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 space-y-3">
             <h3 className="text-sm font-bold text-gray-800 flex items-center">
@@ -77,6 +85,31 @@ function PayFields({ form, prefix }) {
                     <InputError message={errors.commission_rate} className="mt-1" />
                 </div>
             </div>
+            {isStoreOwner && data.commission_type !== 'none' && (
+                <div>
+                    <InputLabel htmlFor={`${prefix}_commission_scope`} value="Commission counts" />
+                    <select id={`${prefix}_commission_scope`} className={selectClass} value={data.commission_scope} onChange={(e) => setData('commission_scope', e.target.value)}>
+                        <option value="all">All shop sales, including staff sales</option>
+                        <option value="own">Only my own sales</option>
+                    </select>
+                    <InputError message={errors.commission_scope} className="mt-1" />
+                </div>
+            )}
+            {payChanged && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <InputLabel htmlFor={`${prefix}_pay_change_month`} value="New pay applies from (month)" />
+                    <TextInput
+                        id={`${prefix}_pay_change_month`}
+                        type="month"
+                        max={currentMonth}
+                        className="mt-1 block w-full text-sm"
+                        value={data.pay_change_month}
+                        onChange={(e) => setData('pay_change_month', e.target.value)}
+                    />
+                    <p className="mt-1 text-[11px] text-amber-800">Months before this keep the old pay.</p>
+                    <InputError message={errors.pay_change_month} className="mt-1" />
+                </div>
+            )}
             {(data.salary_type !== 'none' || data.commission_type !== 'none') && (
                 <div>
                     <InputLabel htmlFor={`${prefix}_pay_start_month`} value="Pay from (month)" />
@@ -93,7 +126,7 @@ function PayFields({ form, prefix }) {
             )}
             {data.commission_type !== 'none' && (
                 <p className="text-[11px] text-gray-500">
-                    Commission counts only the sales this person records while logged in.
+                    {!isStoreOwner && 'Commission counts only the sales with this person as Sold by.'}
                     {data.commission_type === 'sales' && ' On thin margins, % of sales can eat most of your profit.'}
                 </p>
             )}
@@ -101,7 +134,7 @@ function PayFields({ form, prefix }) {
     );
 }
 
-export default function StaffIndex({ staff, dokan }) {
+export default function StaffIndex({ staff, dokan, currentMonth }) {
     const authUser = usePage().props.auth.user;
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [editingStaff, setEditingStaff] = useState(null);
@@ -133,6 +166,8 @@ export default function StaffIndex({ staff, dokan }) {
         commission_type: 'none',
         commission_rate: '',
         pay_start_month: '',
+        pay_change_month: currentMonth,
+        commission_scope: 'own',
     });
 
     const openEditModal = (member) => {
@@ -148,6 +183,9 @@ export default function StaffIndex({ staff, dokan }) {
             commission_type: member.commission_type || 'none',
             commission_rate: member.commission_rate || '',
             pay_start_month: member.pay_start_month || '',
+            pay_change_month: currentMonth,
+            // Suggest all shop sales the first time an owner sets a commission.
+            commission_scope: (member.commission_type || 'none') === 'none' ? 'all' : member.commission_scope,
         });
     };
 
@@ -491,7 +529,7 @@ export default function StaffIndex({ staff, dokan }) {
                         <InputError message={editForm.errors.role} className="mt-1" />
                     </div>
 
-                    <PayFields form={editForm} prefix="edit" />
+                    <PayFields form={editForm} prefix="edit" member={editingStaff} isStoreOwner={editingStaff?.id === dokan.owner_id} currentMonth={currentMonth} />
 
                     <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <SecondaryButton type="button" onClick={() => setEditingStaff(null)}>
