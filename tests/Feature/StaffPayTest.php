@@ -28,6 +28,8 @@ class StaffPayTest extends TestCase
     {
         parent::setUp();
 
+        // Pay set without a "Pay from" month starts in the current month; the tests use December 2026.
+        $this->travelTo('2026-12-15');
         $this->owner = User::factory()->create();
         $this->dokan = Dokan::create(['name' => 'Test Dokan', 'owner_id' => $this->owner->id]);
         $this->ravi = User::factory()->create([
