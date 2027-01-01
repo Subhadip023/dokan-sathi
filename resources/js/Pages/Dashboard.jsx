@@ -2,6 +2,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, usePage } from '@inertiajs/react';
 import SalesGraph from '@/Components/SalesGraph';
 import { formatQty } from '@/lib/units';
+import { FaPlus } from 'react-icons/fa';
 
 export default function Dashboard({ totalProducts, lowStock, totalValue, lowStockProducts = [], salesChartData = {} }) {
     const user = usePage().props.auth.user;
@@ -12,6 +13,14 @@ export default function Dashboard({ totalProducts, lowStock, totalValue, lowStoc
             <Head title="Dashboard" />
             <div className="mx-auto w-full sm:px-6 lg:px-8">
                 <div className="overflow-hidden bg-white shadow-sm sm:rounded-lg">
+                    <div className="flex px-4 pt-4 md:justify-end md:px-6 md:pt-6">
+                        <Link
+                            href={route('sales.create')}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 md:w-auto"
+                        >
+                            <FaPlus size={14} aria-hidden="true" /> New Sale
+                        </Link>
+                    </div>
 
                     <div className=" p-4 md:p-6 text-gray-900 flex flex-col md:flex-row items-center justify-between gap-4">
                         <div className={`bg-gray-100 shadow-sm w-full md:w-1/3 p-4 h-auto md:h-32 rounded-lg text-center flex flex-col justify-center ${lowStock > 0 ? 'bg-red-50 border border-red-200 hover:shadow-lg hover:shadow-red-300 transition duration-300' : ''} hover:shadow-lg hover:shadow-gray-300 transition duration-300`} >
